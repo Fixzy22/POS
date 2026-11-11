@@ -856,21 +856,66 @@ def sale_receipt(sale_id):
     )
 
 
+def _parse_log_datetime(raw: str) -> str | None:
+    value = raw.strip().replace("T", " ")
+    if not value:
+        return ""
+    if len(value) == 16:
+        value += ":00"
+    value = value[:19]
+    try:
+        datetime.strptime(value, "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return None
+    return value
+
+
 @app.route("/inventory/logs")
 @login_required
 @admin_required
 def inventory_logs():
+    from_raw = request.args.get("from", "").strip()
+    to_raw = request.args.get("to", "").strip()
+    from_dt = _parse_log_datetime(from_raw)
+    to_dt = _parse_log_datetime(to_raw)
+    if from_dt is None or to_dt is None:
+        flash("Enter a valid date and time.", "error")
+        from_dt = ""
+        to_dt = ""
+        from_raw = ""
+        to_raw = ""
+    elif from_dt and to_dt and from_dt > to_dt:
+        flash("The start date and time must be before the end.", "error")
+
+    clauses = []
+    params = []
+    if from_dt:
+        clauses.append("l.created_at >= ?")
+        params.append(from_dt)
+    if to_dt:
+        clauses.append("l.created_at <= ?")
+        params.append(to_dt)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
     with get_db() as conn:
         logs = conn.execute(
-            """
+            f"""
             SELECT l.*, p.name AS product_name, p.sku, u.username, u.full_name
             FROM inventory_logs l
             JOIN products p ON p.id = l.product_id
             JOIN users u ON u.id = l.created_by
-            ORDER BY l.created_at DESC LIMIT 100
-            """
+            {where}
+            ORDER BY l.created_at DESC
+            """,
+            params,
         ).fetchall()
-    return render_template("inventory_logs.html", logs=logs)
+    return render_template(
+        "inventory_logs.html",
+        logs=logs,
+        from_value=from_raw.replace("T", " ")[:16],
+        to_value=to_raw.replace("T", " ")[:16],
+        filtered=bool(clauses),
+    )
 
 
 def _clear_sales_in_range(conn, date_from: str | None, date_to: str | None):

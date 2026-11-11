@@ -17,4 +17,17 @@ document.addEventListener("DOMContentLoaded", () => {
       clickOpens: true,
     });
   });
+
+  document.querySelectorAll("input.datetime-picker").forEach((el) => {
+    if (typeof flatpickr === "undefined") return;
+    flatpickr(el, {
+      enableTime: true,
+      time_24hr: true,
+      dateFormat: "Y-m-d H:i",
+      minuteIncrement: 1,
+      allowInput: true,
+      disableMobile: false,
+      clickOpens: true,
+    });
+  });
 });

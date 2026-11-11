@@ -1,7 +1,33 @@
 {% extends "base.html" %}
 {% block title %}Inventory Logs{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold mb-6">Inventory Change Log</h1>
+<div class="flex flex-col lg:flex-row justify-between items-start gap-4 mb-6">
+  <div>
+    <h1 class="text-2xl font-bold">Inventory Change Log</h1>
+    <p class="text-slate-400 text-sm mt-1">Every stock change since you started using the system. Use the dates below to narrow the list.</p>
+  </div>
+</div>
+
+<div class="card p-5 mb-6">
+  <h2 class="font-semibold mb-3">Filter by Date and Time</h2>
+  <form method="GET" action="{{ url_for('inventory_logs') }}" class="flex flex-col sm:flex-row flex-wrap gap-3 items-end">
+    <div>
+      <label class="label">From</label>
+      <input type="text" name="from" value="{{ from_value }}" class="input datetime-picker" placeholder="Start date and time" autocomplete="off">
+    </div>
+    <div>
+      <label class="label">To</label>
+      <input type="text" name="to" value="{{ to_value }}" class="input datetime-picker" placeholder="End date and time" autocomplete="off">
+    </div>
+    <button type="submit" class="btn-primary">View Logs</button>
+    {% if from_value or to_value %}
+    <a href="{{ url_for('inventory_logs') }}" class="btn-secondary">Show All Logs</a>
+    {% endif %}
+  </form>
+  <p class="text-xs text-slate-500 mt-3">
+    Showing {{ logs|length }} stock log{% if logs|length != 1 %}s{% endif %}{% if filtered %} in the selected period{% else %} from the full history{% endif %}.
+  </p>
+</div>
 
 <div class="card overflow-hidden">
   <div class="overflow-x-auto">
@@ -34,7 +60,7 @@
           <td class="td">{% if log.full_name %}{{ log.full_name }} <span class="text-slate-500 text-xs">({{ log.username }})</span>{% else %}{{ log.username }}{% endif %}</td>
         </tr>
         {% else %}
-        <tr><td colspan="6" class="td text-center text-slate-500 py-8">No inventory changes recorded.</td></tr>
+        <tr><td colspan="6" class="td text-center text-slate-500 py-8">No stock changes in this period.</td></tr>
         {% endfor %}
       </tbody>
     </table>
