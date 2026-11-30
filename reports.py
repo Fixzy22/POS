@@ -1,8 +1,15 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+BUSINESS_TZ = ZoneInfo("Africa/Accra")
+
+
+def business_today() -> date:
+    return datetime.now(BUSINESS_TZ).date()
 
 
 def period_bounds():
-    today = date.today()
+    today = business_today()
     return {
         "today": today,
         "week_start": today - timedelta(days=today.weekday()),
@@ -20,7 +27,7 @@ def fetch_revenue(conn, start: date, end: date):
         """,
         (start.isoformat(), end.isoformat()),
     ).fetchone()
-    return {"revenue": row["revenue"], "transactions": row["transactions"]}
+    return {"revenue": float(row["revenue"]), "transactions": int(row["transactions"])}
 
 
 def fetch_dashboard_revenue(conn):
@@ -37,7 +44,10 @@ def fetch_dashboard_revenue(conn):
         "today": fetch_revenue(conn, today, today),
         "week": fetch_revenue(conn, bounds["week_start"], today),
         "month": fetch_revenue(conn, bounds["month_start"], today),
-        "all_time": {"revenue": all_time["revenue"], "transactions": all_time["transactions"]},
+        "all_time": {
+            "revenue": float(all_time["revenue"]),
+            "transactions": int(all_time["transactions"]),
+        },
         "week_start": bounds["week_start"].isoformat(),
         "month_start": bounds["month_start"].isoformat(),
     }

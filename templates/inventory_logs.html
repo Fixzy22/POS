@@ -45,7 +45,7 @@
       <tbody>
         {% for log in logs %}
         <tr class="border-t border-slate-800">
-          <td class="td text-slate-400 text-xs">{{ log.created_at }}</td>
+          <td class="td text-slate-400 text-xs">{{ log.created_at|localdt }}</td>
           <td class="td">
             <p>{{ log.product_name }}</p>
             <p class="text-xs text-slate-500 font-mono">{{ log.sku }}</p>

@@ -20,13 +20,17 @@ A web-based POS application for **YOKy Enterprise**, a food spices retailer. Tra
 pip install -r requirements.txt
 ```
 
-### 2. Run the server
+### 2. Point the app at Neon
+
+Copy `.env.example` to `.env` and set `DATABASE_URL` and `SECRET_KEY`.
+
+### 3. Run the server
 
 ```bash
 python app.py
 ```
 
-### 3. Open in browser
+### 4. Open in browser
 
 Go to [http://localhost:5000](http://localhost:5000)
 
@@ -70,29 +74,34 @@ POS/
 ├── db.py               # Database setup & migrations
 ├── units.py            # Single/box/row conversion helpers
 ├── requirements.txt    # Python dependencies
-├── pos.db              # SQLite database (created on first run)
+├── .env                # DATABASE_URL and SECRET_KEY (not committed)
 ├── templates/          # HTML templates
 └── static/             # CSS & JavaScript
 ```
 
-## Deploying Online
+## Database
+
+The app uses Neon Postgres. Copy `.env.example` to `.env` and set `DATABASE_URL` to the Neon pooled connection string (`sslmode=require`). Tables are created on first launch.
+
+To copy the live SQLite file off Render (`/var/data/pos.db`) into Neon, save it as `pos.db` and run:
 
 ```bash
-python app.py
+python migrate_to_neon.py
 ```
 
-The app binds to `0.0.0.0:5000` so other devices on your network can access it at `http://<your-ip>:5000`.
+## Deploying on Vercel
 
-For production on Windows:
+1. Import this folder as a Vercel project (Flask is detected from `app.py`).
+2. Set environment variables:
+   - `DATABASE_URL` — Neon pooled connection string
+   - `SECRET_KEY` — a long random string (sessions break on every cold start without it)
+3. Deploy. Python 3.12 is set in `.python-version`.
 
-```bash
-pip install waitress
-waitress-serve --host=0.0.0.0 --port=5000 app:app
-```
+Vercel has no persistent disk. All inventory, users, and sales live in Neon.
 
 ## Security Notes
 
 - Change the default admin password immediately
-- Set a fixed `SECRET_KEY` in `app.py` for production
-- Use HTTPS when exposing to the internet
-- Back up `pos.db` regularly
+- Set `SECRET_KEY` in the Vercel project environment
+- The Neon connection string stays in `.env` / Vercel env vars, never in source
+- Rotate the Neon password if it was ever pasted into a script or chat

@@ -82,7 +82,7 @@
               <span class="badge-muted">Inactive</span>
               {% endif %}
             </td>
-            <td class="td text-slate-400 text-xs">{{ u.created_at }}</td>
+            <td class="td text-slate-400 text-xs">{{ u.created_at|localdt }}</td>
             <td class="td">
               <button onclick="openEditUserModal({{ u.id }}, {{ u|tojson }})" class="text-amber-400 hover:underline text-xs">Edit</button>
               {% if u.id != session.user_id %}

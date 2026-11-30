@@ -125,7 +125,7 @@
         <tr class="border-t border-slate-800 hover:bg-slate-800/30">
           <td class="td font-mono text-xs">{{ s.sale_number }}</td>
           <td class="td">{{ s.customer_name or '—' }}</td>
-          <td class="td text-slate-400">{{ s.created_at }}</td>
+          <td class="td text-slate-400">{{ s.created_at|localdt }}</td>
           <td class="td">{% if s.full_name %}{{ s.full_name }} <span class="text-slate-500 text-xs">({{ s.username }})</span>{% else %}{{ s.username }}{% endif %}</td>
           <td class="td">{{ s.item_count }}</td>
           <td class="td capitalize">{{ s.payment_method }}</td>

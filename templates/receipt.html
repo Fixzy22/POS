@@ -30,7 +30,7 @@
       </div>
       <div class="receipt-row">
         <span>Date</span>
-        <span>{{ sale.created_at }}</span>
+        <span>{{ sale.created_at|localdt }}</span>
       </div>
       {% if sale.customer_name %}
       <div class="receipt-row">

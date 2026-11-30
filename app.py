@@ -5,6 +5,13 @@ import threading
 from datetime import date, datetime
 from functools import wraps
 
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
 from flask import (
     Flask,
     flash,
@@ -31,7 +38,6 @@ from db import (
     count_active_admins,
     create_user,
     get_db,
-    get_db_path,
     init_db,
     list_users,
     update_user_details,
@@ -41,7 +47,7 @@ from db import (
     verify_user,
     verify_user_password,
 )
-from reports import fetch_dashboard_revenue, fetch_revenue
+from reports import BUSINESS_TZ, business_today, fetch_dashboard_revenue, fetch_revenue
 from units import (
     apply_stock_adjustment,
     compute_total_stock,
@@ -83,6 +89,16 @@ def inject_company():
         "unit_labels": UNIT_LABELS,
         "current_year": datetime.now().year,
     }
+
+
+@app.template_filter("localdt")
+def localdt_filter(value):
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(BUSINESS_TZ)
+        return value.strftime("%Y-%m-%d %H:%M")
+    text = str(value or "").replace("T", " ")
+    return text[:16]
 
 
 @app.template_filter("money")
@@ -200,7 +216,6 @@ def ensure_db():
         if not _db_initialized:
             init_db()
             _db_initialized = True
-            db_path = get_db_path()
             with get_db() as conn:
                 product_count = conn.execute(
                     "SELECT COUNT(*) AS c FROM products"
@@ -209,8 +224,7 @@ def ensure_db():
                     "SELECT COUNT(*) AS c FROM users"
                 ).fetchone()["c"]
             app.logger.info(
-                "Using database %s (%s products, %s users)",
-                db_path,
+                "Using Neon Postgres (%s products, %s users)",
                 product_count,
                 user_count,
             )
@@ -288,17 +302,12 @@ def dashboard():
             ORDER BY s.created_at DESC LIMIT 8
             """
         ).fetchall()
-    db_path = str(get_db_path())
-    storage_persisted = db_path.replace("\\", "/").startswith("/var/data")
     return render_template(
         "dashboard.html",
         stats=stats,
         revenue=revenue,
         low_stock_products=low_stock_products,
         recent_sales=recent_sales,
-        db_path=db_path,
-        db_exists=get_db_path().exists(),
-        storage_persisted=storage_persisted,
     )
 
 
@@ -311,7 +320,7 @@ def inventory():
             products = conn.execute(
                 """
                 SELECT * FROM products
-                WHERE is_active = 1 AND (name LIKE ? OR sku LIKE ? OR category LIKE ?)
+                WHERE is_active = 1 AND (name ILIKE ? OR sku ILIKE ? OR category ILIKE ?)
                 ORDER BY name
                 """,
                 (f"%{search}%", f"%{search}%", f"%{search}%"),
@@ -354,7 +363,7 @@ def add_product():
 
     try:
         with get_db() as conn:
-            conn.execute(
+            product_id = conn.execute(
                 """
                 INSERT INTO products (
                     sku, name, description, price, price_box, price_row, cost, stock,
@@ -362,14 +371,14 @@ def add_product():
                     units_per_box, units_per_row, category, low_stock_threshold
                 )
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id
                 """,
                 (
                     sku, name, description, price, price_box, price_row, cost, stock,
                     stock_singles, stock_boxes, stock_rows,
                     units_per_box, units_per_row, category, low_stock,
                 ),
-            )
-            product_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            ).fetchone()["id"]
             conn.execute(
                 """
                 INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
@@ -620,6 +629,10 @@ def receipts():
     )
 
 
+class CheckoutError(Exception):
+    pass
+
+
 @app.route("/api/checkout", methods=["POST"])
 @login_required
 @staff_required
@@ -633,7 +646,7 @@ def checkout():
     if not items:
         return jsonify({"error": "Cart is empty"}), 400
 
-    sale_number = f"YOKY-{datetime.now().strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3).upper()}"
+    sale_number = f"YOKY-{datetime.now(BUSINESS_TZ).strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3).upper()}"
 
     try:
         with get_db() as conn:
@@ -646,21 +659,21 @@ def checkout():
                     (item["product_id"],),
                 ).fetchone()
                 if not product:
-                    return jsonify({"error": f"Product {item['product_id']} not found"}), 400
+                    raise CheckoutError(f"Product {item['product_id']} not found")
 
                 unit_type = item.get("unit_type", "single")
                 if unit_type not in VALID_UNITS:
-                    return jsonify({"error": "Invalid unit type"}), 400
+                    raise CheckoutError("Invalid unit type")
 
                 qty = int(item["quantity"])
                 if qty <= 0:
-                    return jsonify({"error": "Invalid quantity"}), 400
+                    raise CheckoutError("Invalid quantity")
 
                 available = stock_count(product, unit_type)
                 if available < qty:
-                    return jsonify(
-                        {"error": f"Insufficient stock for {product['name']} ({unit_label(unit_type)})"}
-                    ), 400
+                    raise CheckoutError(
+                        f"Insufficient stock for {product['name']} ({unit_label(unit_type)})"
+                    )
 
                 base_qty = to_singles(qty, unit_type, product)
                 price = unit_price(product, unit_type)
@@ -668,14 +681,14 @@ def checkout():
                 total += line_total
                 line_items.append((product, qty, unit_type, base_qty, price, line_total))
 
-            conn.execute(
+            sale_id = conn.execute(
                 """
                 INSERT INTO sales (sale_number, total_amount, payment_method, customer_name, notes, created_by)
                 VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING id
                 """,
                 (sale_number, total, payment_method, customer_name, notes, session["user_id"]),
-            )
-            sale_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+            ).fetchone()["id"]
 
             for product, qty, unit_type, base_qty, price, line_total in line_items:
                 display_name = f"{product['name']} ({unit_label(unit_type)})"
@@ -694,7 +707,7 @@ def checkout():
                 )
                 result = deduct_stock(product, unit_type, qty)
                 if result is None:
-                    return jsonify({"error": f"Insufficient stock for {product['name']}"}), 400
+                    raise CheckoutError(f"Insufficient stock for {product['name']}")
 
                 stock_singles, stock_boxes, stock_rows, new_stock = result
                 conn.execute(
@@ -727,6 +740,8 @@ def checkout():
             "sale_number": sale_number,
             "total": total,
         })
+    except CheckoutError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -776,7 +791,7 @@ def sales_history():
 
             if date_from or date_to:
                 start = date.fromisoformat(date_from) if date_from else date(1900, 1, 1)
-                end = date.fromisoformat(date_to) if date_to else date.today()
+                end = date.fromisoformat(date_to) if date_to else business_today()
                 if start > end:
                     start, end = end, start
                 period_revenue = fetch_revenue(conn, start, end)

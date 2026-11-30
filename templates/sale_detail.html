@@ -17,7 +17,7 @@
     <div>
       <h1 class="text-xl font-bold">{{ sale.sale_number }}</h1>
       <p class="text-slate-400 text-sm mt-1">
-        {{ sale.created_at }} ·
+        {{ sale.created_at|localdt }} ·
         {% if sale.full_name %}{{ sale.full_name }} ({{ sale.username }}){% else %}{{ sale.username }}{% endif %}
       </p>
       {% if sale.customer_name %}
