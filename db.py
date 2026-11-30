@@ -1,4 +1,4 @@
-import os
+﻿import os
 from contextlib import contextmanager
 
 import psycopg2
@@ -10,11 +10,9 @@ from config import ADMIN_PASSWORD, ADMIN_USERNAME
 
 try:
     from dotenv import load_dotenv
-
     load_dotenv()
 except ImportError:
     pass
-
 
 PRODUCT_MIGRATIONS = [
     "ALTER TABLE products ADD COLUMN price_box DOUBLE PRECISION NOT NULL DEFAULT 0",
@@ -31,40 +29,32 @@ PRODUCT_MIGRATIONS = [
     "ALTER TABLE products ADD COLUMN stock_rows INTEGER NOT NULL DEFAULT 0",
 ]
 
-
 def database_url(direct: bool = False) -> str:
     if direct:
         url = os.environ.get("DATABASE_URL_DIRECT", "").strip()
         if not url:
-            # Fallback: try removing -pooler from the main URL
-            url = os.environ.get("DATABASE_URL", "").strip()
-            url = url.replace("-pooler", "")
+            url = os.environ.get("DATABASE_URL", "").strip().replace("-pooler", "")
     else:
         url = os.environ.get("DATABASE_URL", "").strip()
 
     if not url:
-        raise RuntimeError(
-            "DATABASE_URL is not set. Add your Neon connection string to the environment."
-        )
+        raise RuntimeError("DATABASE_URL is not set.")
+
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
+    
     url = url.replace("&channel_binding=require", "").replace("?channel_binding=require&", "?").replace("?channel_binding=require", "")
     return url
 
-
 class PgConnection:
-    """Small wrapper so existing queries can keep using SQLite-style '?' placeholders."""
-
     def __init__(self, conn):
         self._conn = conn
-
     def execute(self, query, params=None):
         query = query.replace("datetime('now')", "NOW()")
         query = query.replace("?", "%s")
         cur = self._conn.cursor()
         cur.execute(query, params)
         return cur
-
     def executescript(self, script):
         cur = self._conn.cursor()
         for statement in script.split(";"):
@@ -72,16 +62,12 @@ class PgConnection:
             if statement:
                 cur.execute(statement)
         return self
-
     def commit(self):
         self._conn.commit()
-
     def rollback(self):
         self._conn.rollback()
-
     def close(self):
         self._conn.close()
-
 
 def get_connection(direct: bool = False):
     conn = psycopg2.connect(
@@ -90,9 +76,9 @@ def get_connection(direct: bool = False):
         connect_timeout=15,
     )
     wrapped = PgConnection(conn)
-    wrapped.execute("SET TIME ZONE 'Africa/Accra'")
+    if direct:
+        wrapped.execute("SET TIME ZONE 'Africa/Accra'")
     return wrapped
-
 
 @contextmanager
 def get_db(direct: bool = False):
@@ -106,7 +92,6 @@ def get_db(direct: bool = False):
     finally:
         conn.close()
 
-
 def _migrate_columns(conn):
     for statement in PRODUCT_MIGRATIONS:
         try:
@@ -116,67 +101,30 @@ def _migrate_columns(conn):
         except DuplicateColumn:
             conn.execute("ROLLBACK TO SAVEPOINT col_migrate")
 
-    conn.execute(
-        """
-        UPDATE products SET price_box = price * units_per_box
-        WHERE price_box = 0 AND units_per_box > 0
-        """
-    )
-    conn.execute(
-        """
-        UPDATE products SET price_row = price * units_per_row
-        WHERE price_row = 0 AND units_per_row > 0
-        """
-    )
-    conn.execute(
-        "UPDATE sale_items SET base_quantity = quantity WHERE base_quantity IS NULL OR base_quantity = 0"
-    )
-    conn.execute(
-        """
-        UPDATE products
-        SET stock_singles = stock
-        WHERE stock > 0
-          AND stock_singles = 0
-          AND stock_boxes = 0
-          AND stock_rows = 0
-        """
-    )
-
+    conn.execute("UPDATE products SET price_box = price * units_per_box WHERE price_box = 0 AND units_per_box > 0")
+    conn.execute("UPDATE products SET price_row = price * units_per_row WHERE price_row = 0 AND units_per_row > 0")
+    conn.execute("UPDATE sale_items SET base_quantity = quantity WHERE base_quantity IS NULL OR base_quantity = 0")
+    conn.execute("UPDATE products SET stock_singles = stock WHERE stock > 0 AND stock_singles = 0 AND stock_boxes = 0 AND stock_rows = 0")
 
 def _ensure_admin_user(conn):
     password_hash = generate_password_hash(ADMIN_PASSWORD)
-    yoky = conn.execute(
-        "SELECT id FROM users WHERE username = ?", (ADMIN_USERNAME,)
-    ).fetchone()
+    yoky = conn.execute("SELECT id FROM users WHERE username = ?", (ADMIN_USERNAME,)).fetchone()
     if yoky:
-        conn.execute(
-            "UPDATE users SET role = 'admin' WHERE username = ?",
-            (ADMIN_USERNAME,),
-        )
+        conn.execute("UPDATE users SET role = 'admin' WHERE username = ?", (ADMIN_USERNAME,))
         return
 
-    old_admin = conn.execute(
-        "SELECT id FROM users WHERE username = ?", ("admin",)
-    ).fetchone()
+    old_admin = conn.execute("SELECT id FROM users WHERE username = ?", ("admin",)).fetchone()
     if old_admin:
-        conn.execute(
-            "UPDATE users SET username = ?, password_hash = ?, role = 'admin' WHERE id = ?",
-            (ADMIN_USERNAME, password_hash, old_admin["id"]),
-        )
+        conn.execute("UPDATE users SET username = ?, password_hash = ?, role = 'admin' WHERE id = ?", (ADMIN_USERNAME, password_hash, old_admin["id"]))
         return
 
     user_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
     if user_count == 0:
-        conn.execute(
-            "INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)",
-            (ADMIN_USERNAME, password_hash, "admin"),
-        )
-
+        conn.execute("INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)", (ADMIN_USERNAME, password_hash, "admin"))
 
 def init_db():
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        conn.executescript(
-            """
+    with get_db(direct=True) as conn:
+        conn.executescript("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
                 username TEXT UNIQUE NOT NULL,
@@ -186,7 +134,6 @@ def init_db():
                 is_active INTEGER NOT NULL DEFAULT 1,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
-
             CREATE TABLE IF NOT EXISTS products (
                 id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
                 sku TEXT UNIQUE NOT NULL,
@@ -208,7 +155,6 @@ def init_db():
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
-
             CREATE TABLE IF NOT EXISTS sales (
                 id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
                 sale_number TEXT UNIQUE NOT NULL,
@@ -220,7 +166,6 @@ def init_db():
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 FOREIGN KEY (created_by) REFERENCES users(id)
             );
-
             CREATE TABLE IF NOT EXISTS sale_items (
                 id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
                 sale_id INTEGER NOT NULL,
@@ -234,7 +179,6 @@ def init_db():
                 FOREIGN KEY (sale_id) REFERENCES sales(id) ON DELETE CASCADE,
                 FOREIGN KEY (product_id) REFERENCES products(id)
             );
-
             CREATE TABLE IF NOT EXISTS inventory_logs (
                 id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
                 product_id INTEGER NOT NULL,
@@ -247,9 +191,7 @@ def init_db():
                 FOREIGN KEY (product_id) REFERENCES products(id),
                 FOREIGN KEY (created_by) REFERENCES users(id)
             );
-            """
-        )
-
+        """)
         _migrate_columns(conn)
         _ensure_admin_user(conn)
 
@@ -263,95 +205,51 @@ def init_db():
                 ("YOKY-005", "Mixed Spice Blend", "All-purpose seasoning 60g", 3.25, 35.00, 200.00, 1.80, 12, 72, 150, "Blends", 35),
             ]
             for sku, name, desc, price, price_box, price_row, cost, upb, upr, stock, category, low in sample_products:
-                conn.execute(
-                    """
+                conn.execute("""
                     INSERT INTO products (
                         sku, name, description, price, price_box, price_row, cost, stock,
                         stock_singles, stock_boxes, stock_rows,
                         units_per_box, units_per_row, category, low_stock_threshold
                     )
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?)
-                    """,
-                    (sku, name, desc, price, price_box, price_row, cost, stock, stock, upb, upr, category, low),
-                )
-
+                """, (sku, name, desc, price, price_box, price_row, cost, stock, stock, upb, upr, category, low))
 
 def verify_user(username: str, password: str):
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        user = conn.execute(
-            "SELECT * FROM users WHERE username = ? AND is_active = 1", (username,)
-        ).fetchone()
+    with get_db() as conn:
+        user = conn.execute("SELECT * FROM users WHERE username = ? AND is_active = 1", (username,)).fetchone()
         if user and check_password_hash(user["password_hash"], password):
             return dict(user)
     return None
 
-
 def create_user(username: str, password: str, full_name: str = "", role: str = "user"):
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        conn.execute(
-            """
-            INSERT INTO users (username, password_hash, full_name, role, is_active)
-            VALUES (?, ?, ?, ?, 1)
-            """,
-            (username, generate_password_hash(password), full_name, role),
-        )
-
+    with get_db() as conn:
+        conn.execute("INSERT INTO users (username, password_hash, full_name, role, is_active) VALUES (?, ?, ?, ?, 1)", (username, generate_password_hash(password), full_name, role))
 
 def update_user_password(user_id: int, password: str):
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        conn.execute(
-            "UPDATE users SET password_hash = ? WHERE id = ?",
-            (generate_password_hash(password), user_id),
-        )
-
+    with get_db() as conn:
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (generate_password_hash(password), user_id))
 
 def username_taken(username: str, exclude_user_id: int | None = None) -> bool:
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
+    with get_db() as conn:
         if exclude_user_id:
-            row = conn.execute(
-                "SELECT id FROM users WHERE username = ? AND id != ?",
-                (username, exclude_user_id),
-            ).fetchone()
+            row = conn.execute("SELECT id FROM users WHERE username = ? AND id != ?", (username, exclude_user_id)).fetchone()
         else:
-            row = conn.execute(
-                "SELECT id FROM users WHERE username = ?",
-                (username,),
-            ).fetchone()
+            row = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
         return row is not None
 
-
 def count_active_admins(exclude_user_id: int | None = None) -> int:
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
+    with get_db() as conn:
         if exclude_user_id:
-            row = conn.execute(
-                """
-                SELECT COUNT(*) AS c FROM users
-                WHERE role = 'admin' AND is_active = 1 AND id != ?
-                """,
-                (exclude_user_id,),
-            ).fetchone()
+            row = conn.execute("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND is_active = 1 AND id != ?", (exclude_user_id,)).fetchone()
         else:
-            row = conn.execute(
-                "SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND is_active = 1"
-            ).fetchone()
+            row = conn.execute("SELECT COUNT(*) AS c FROM users WHERE role = 'admin' AND is_active = 1").fetchone()
         return row["c"]
 
-
 def update_user_username(user_id: int, username: str):
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        conn.execute(
-            "UPDATE users SET username = ? WHERE id = ?",
-            (username, user_id),
-        )
+    with get_db() as conn:
+        conn.execute("UPDATE users SET username = ? WHERE id = ?", (username, user_id))
 
-
-def update_user_details(
-    user_id: int,
-    *,
-    full_name: str | None = None,
-    role: str | None = None,
-    is_active: int | None = None,
-):
+def update_user_details(user_id: int, *, full_name: str | None = None, role: str | None = None, is_active: int | None = None):
     fields = []
     values = []
     if full_name is not None:
@@ -366,12 +264,8 @@ def update_user_details(
     if not fields:
         return
     values.append(user_id)
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        conn.execute(
-            f"UPDATE users SET {', '.join(fields)} WHERE id = ?",
-            values,
-        )
-
+    with get_db() as conn:
+        conn.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", values)
 
 def verify_user_password(user_id: int, password: str) -> bool:
     user = get_user_by_id(user_id)
@@ -379,15 +273,11 @@ def verify_user_password(user_id: int, password: str) -> bool:
         return False
     return check_password_hash(user["password_hash"], password)
 
-
 def list_users():
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
-        return conn.execute(
-            "SELECT id, username, full_name, role, is_active, created_at FROM users ORDER BY role, username"
-        ).fetchall()
-
+    with get_db() as conn:
+        return conn.execute("SELECT id, username, full_name, role, is_active, created_at FROM users ORDER BY role, username").fetchall()
 
 def get_user_by_id(user_id: int):
-    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
+    with get_db() as conn:
         user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return dict(user) if user else None

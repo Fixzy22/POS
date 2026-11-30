@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 import secrets
 import threading
@@ -7,64 +7,31 @@ from functools import wraps
 
 try:
     from dotenv import load_dotenv
-
     load_dotenv()
 except ImportError:
     pass
 
 from flask import (
-    Flask,
-    flash,
-    jsonify,
-    redirect,
-    render_template,
-    request,
-    session,
-    url_for,
+    Flask, flash, jsonify, redirect, render_template, request, session, url_for,
 )
 
 from config import (
-    ADMIN_PASSWORD,
-    ADMIN_USERNAME,
-    COMPANY_ADDRESS,
-    COMPANY_EMAIL,
-    COMPANY_NAME,
-    COMPANY_PHONE,
-    COMPANY_TAGLINE,
-    CURRENCY_SYMBOL,
-    UNIT_LABELS,
+    ADMIN_PASSWORD, ADMIN_USERNAME, COMPANY_ADDRESS, COMPANY_EMAIL, COMPANY_NAME,
+    COMPANY_PHONE, COMPANY_TAGLINE, CURRENCY_SYMBOL, UNIT_LABELS,
 )
 from db import (
-    count_active_admins,
-    create_user,
-    get_db,
-    init_db,
-    list_users,
-    update_user_details,
-    update_user_password,
-    update_user_username,
-    username_taken,
-    verify_user,
-    verify_user_password,
+    count_active_admins, create_user, get_db, init_db, list_users,
+    update_user_details, update_user_password, update_user_username,
+    username_taken, verify_user, verify_user_password,
 )
 from reports import BUSINESS_TZ, business_today, fetch_dashboard_revenue, fetch_revenue
 from units import (
-    apply_stock_adjustment,
-    compute_total_stock,
-    deduct_stock,
-    has_any_stock,
-    singles_per_unit,
-    stock_count,
-    stock_in_units,
-    to_singles,
-    total_stock_singles,
-    unit_label,
-    unit_price,
-    VALID_UNITS,
+    apply_stock_adjustment, compute_total_stock, deduct_stock, has_any_stock,
+    singles_per_unit, stock_count, stock_in_units, to_singles, total_stock_singles,
+    unit_label, unit_price, VALID_UNITS,
 )
 
 VALID_USER_ROLES = ("admin", "user")
-
 
 def _normalize_role(role: str) -> str | None:
     role = (role or "").strip().lower()
@@ -72,24 +39,17 @@ def _normalize_role(role: str) -> str | None:
         return role
     return None
 
-
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
-
 
 @app.context_processor
 def inject_company():
     return {
-        "company_name": COMPANY_NAME,
-        "company_tagline": COMPANY_TAGLINE,
-        "company_address": COMPANY_ADDRESS,
-        "company_phone": COMPANY_PHONE,
-        "company_email": COMPANY_EMAIL,
-        "currency_symbol": CURRENCY_SYMBOL,
-        "unit_labels": UNIT_LABELS,
-        "current_year": datetime.now().year,
+        "company_name": COMPANY_NAME, "company_tagline": COMPANY_TAGLINE,
+        "company_address": COMPANY_ADDRESS, "company_phone": COMPANY_PHONE,
+        "company_email": COMPANY_EMAIL, "currency_symbol": CURRENCY_SYMBOL,
+        "unit_labels": UNIT_LABELS, "current_year": datetime.now().year,
     }
-
 
 @app.template_filter("localdt")
 def localdt_filter(value):
@@ -100,7 +60,6 @@ def localdt_filter(value):
     text = str(value or "").replace("T", " ")
     return text[:16]
 
-
 @app.template_filter("money")
 def money_filter(value):
     try:
@@ -108,18 +67,15 @@ def money_filter(value):
     except (TypeError, ValueError):
         return f"{CURRENCY_SYMBOL}0.00"
 
-
 @app.template_filter("tojson")
 def tojson_filter(value):
     if hasattr(value, "keys"):
         value = dict(value)
     return json.dumps(value)
 
-
 @app.template_filter("unit_label")
 def unit_label_filter(value):
     return unit_label(value)
-
 
 def login_required(f):
     @wraps(f)
@@ -127,9 +83,7 @@ def login_required(f):
         if "user_id" not in session:
             return redirect(url_for("login"))
         return f(*args, **kwargs)
-
     return decorated
-
 
 def admin_required(f):
     @wraps(f)
@@ -138,9 +92,7 @@ def admin_required(f):
             flash("Admin access required.", "error")
             return redirect(url_for("home"))
         return f(*args, **kwargs)
-
     return decorated
-
 
 def staff_required(f):
     @wraps(f)
@@ -149,15 +101,12 @@ def staff_required(f):
             flash("This area is for staff users only.", "error")
             return redirect(url_for("home"))
         return f(*args, **kwargs)
-
     return decorated
-
 
 def home_redirect():
     if session.get("role") == "admin":
         return redirect(url_for("dashboard"))
     return redirect(url_for("pos"))
-
 
 def _parse_pack_and_prices(form):
     price = float(form.get("price", 0) or 0)
@@ -167,13 +116,11 @@ def _parse_pack_and_prices(form):
     units_per_row = max(1, int(form.get("units_per_row", 0) or 0))
     return price, price_box, price_row, units_per_box, units_per_row
 
-
 def _parse_stock_counts(form):
     stock_singles = max(0, int(form.get("stock_singles", 0) or 0))
     stock_boxes = max(0, int(form.get("stock_boxes", 0) or 0))
     stock_rows = max(0, int(form.get("stock_rows", 0) or 0))
     return stock_singles, stock_boxes, stock_rows
-
 
 def _validate_pack_and_prices(price, price_box, price_row, units_per_box, units_per_row):
     if price <= 0 or price_box <= 0 or price_row <= 0:
@@ -182,30 +129,18 @@ def _validate_pack_and_prices(price, price_box, price_row, units_per_box, units_
         return "Items per box and items per row must be at least 1."
     return None
 
-
 def _product_json(p):
     return {
-        "id": p["id"],
-        "name": p["name"],
-        "sku": p["sku"],
-        "price": p["price"],
-        "price_box": p["price_box"],
-        "price_row": p["price_row"],
+        "id": p["id"], "name": p["name"], "sku": p["sku"],
+        "price": p["price"], "price_box": p["price_box"], "price_row": p["price_row"],
         "stock": p["stock"],
-        "stock_singles": stock_count(p, "single"),
-        "stock_boxes": stock_count(p, "box"),
-        "stock_rows": stock_count(p, "row"),
-        "units_per_box": p["units_per_box"],
-        "units_per_row": p["units_per_row"],
-        "stock_single": stock_count(p, "single"),
-        "stock_box": stock_count(p, "box"),
-        "stock_row": stock_count(p, "row"),
+        "stock_singles": stock_count(p, "single"), "stock_boxes": stock_count(p, "box"), "stock_rows": stock_count(p, "row"),
+        "units_per_box": p["units_per_box"], "units_per_row": p["units_per_row"],
+        "stock_single": stock_count(p, "single"), "stock_box": stock_count(p, "box"), "stock_row": stock_count(p, "row"),
     }
-
 
 _db_initialized = False
 _db_init_lock = threading.Lock()
-
 
 @app.before_request
 def ensure_db():
@@ -214,23 +149,12 @@ def ensure_db():
         return
     with _db_init_lock:
         if not _db_initialized:
-            # init_db() now handles the direct connection internally for DDL
             init_db()
             _db_initialized = True
-            # Standard queries can safely use the pooled connection
             with get_db() as conn:
-                product_count = conn.execute(
-                    "SELECT COUNT(*) AS c FROM products"
-                ).fetchone()["c"]
-                user_count = conn.execute(
-                    "SELECT COUNT(*) AS c FROM users"
-                ).fetchone()["c"]
-            app.logger.info(
-                "Using Neon Postgres (%s products, %s users)",
-                product_count,
-                user_count,
-            )
-
+                product_count = conn.execute("SELECT COUNT(*) AS c FROM products").fetchone()["c"]
+                user_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+            app.logger.info("Using Neon Postgres (%s products, %s users)", product_count, user_count)
 
 @app.route("/")
 def index():
@@ -238,12 +162,10 @@ def index():
         return home_redirect()
     return redirect(url_for("login"))
 
-
 @app.route("/home")
 @login_required
 def home():
     return home_redirect()
-
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
@@ -264,13 +186,11 @@ def login():
         flash("Invalid username or password.", "error")
     return render_template("login.html")
 
-
 @app.route("/logout")
 def logout():
     session.clear()
     flash("You have been logged out.", "success")
     return redirect(url_for("login"))
-
 
 @app.route("/dashboard")
 @login_required
@@ -279,39 +199,13 @@ def dashboard():
     with get_db() as conn:
         revenue = fetch_dashboard_revenue(conn)
         stats = {
-            "total_products": conn.execute(
-                "SELECT COUNT(*) AS c FROM products WHERE is_active = 1"
-            ).fetchone()["c"],
-            "low_stock": conn.execute(
-                "SELECT COUNT(*) AS c FROM products WHERE is_active = 1 AND stock <= low_stock_threshold"
-            ).fetchone()["c"],
-            "total_stock_value": conn.execute(
-                "SELECT COALESCE(SUM(stock * price), 0) AS v FROM products WHERE is_active = 1"
-            ).fetchone()["v"],
+            "total_products": conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1").fetchone()["c"],
+            "low_stock": conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1 AND stock <= low_stock_threshold").fetchone()["c"],
+            "total_stock_value": conn.execute("SELECT COALESCE(SUM(stock * price), 0) AS v FROM products WHERE is_active = 1").fetchone()["v"],
         }
-        low_stock_products = conn.execute(
-            """
-            SELECT * FROM products
-            WHERE is_active = 1 AND stock <= low_stock_threshold
-            ORDER BY stock ASC LIMIT 10
-            """
-        ).fetchall()
-        recent_sales = conn.execute(
-            """
-            SELECT s.*, u.username, u.full_name
-            FROM sales s
-            JOIN users u ON u.id = s.created_by
-            ORDER BY s.created_at DESC LIMIT 8
-            """
-        ).fetchall()
-    return render_template(
-        "dashboard.html",
-        stats=stats,
-        revenue=revenue,
-        low_stock_products=low_stock_products,
-        recent_sales=recent_sales,
-    )
-
+        low_stock_products = conn.execute("SELECT * FROM products WHERE is_active = 1 AND stock <= low_stock_threshold ORDER BY stock ASC LIMIT 10").fetchall()
+        recent_sales = conn.execute("SELECT s.*, u.username, u.full_name FROM sales s JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT 8").fetchall()
+    return render_template("dashboard.html", stats=stats, revenue=revenue, low_stock_products=low_stock_products, recent_sales=recent_sales)
 
 @app.route("/inventory")
 @login_required
@@ -319,25 +213,10 @@ def inventory():
     search = request.args.get("q", "").strip()
     with get_db() as conn:
         if search:
-            products = conn.execute(
-                """
-                SELECT * FROM products
-                WHERE is_active = 1 AND (name ILIKE ? OR sku ILIKE ? OR category ILIKE ?)
-                ORDER BY name
-                """,
-                (f"%{search}%", f"%{search}%", f"%{search}%"),
-            ).fetchall()
+            products = conn.execute("SELECT * FROM products WHERE is_active = 1 AND (name ILIKE ? OR sku ILIKE ? OR category ILIKE ?) ORDER BY name", (f"%{search}%", f"%{search}%", f"%{search}%")).fetchall()
         else:
-            products = conn.execute(
-                "SELECT * FROM products WHERE is_active = 1 ORDER BY name"
-            ).fetchall()
-    return render_template(
-        "inventory.html",
-        products=products,
-        search=search,
-        can_manage_inventory=session.get("role") == "admin",
-    )
-
+            products = conn.execute("SELECT * FROM products WHERE is_active = 1 ORDER BY name").fetchall()
+    return render_template("inventory.html", products=products, search=search, can_manage_inventory=session.get("role") == "admin")
 
 @app.route("/inventory/add", methods=["POST"])
 @login_required
@@ -365,34 +244,12 @@ def add_product():
 
     try:
         with get_db() as conn:
-            product_id = conn.execute(
-                """
-                INSERT INTO products (
-                    sku, name, description, price, price_box, price_row, cost, stock,
-                    stock_singles, stock_boxes, stock_rows,
-                    units_per_box, units_per_row, category, low_stock_threshold
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                RETURNING id
-                """,
-                (
-                    sku, name, description, price, price_box, price_row, cost, stock,
-                    stock_singles, stock_boxes, stock_rows,
-                    units_per_box, units_per_row, category, low_stock,
-                ),
-            ).fetchone()["id"]
-            conn.execute(
-                """
-                INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
-                VALUES (?, ?, 0, ?, 'Initial stock', ?)
-                """,
-                (product_id, stock, stock, session["user_id"]),
-            )
+            product_id = conn.execute("INSERT INTO products (sku, name, description, price, price_box, price_row, cost, stock, stock_singles, stock_boxes, stock_rows, units_per_box, units_per_row, category, low_stock_threshold) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id", (sku, name, description, price, price_box, price_row, cost, stock, stock_singles, stock_boxes, stock_rows, units_per_box, units_per_row, category, low_stock)).fetchone()["id"]
+            conn.execute("INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by) VALUES (?, ?, 0, ?, 'Initial stock', ?)", (product_id, stock, stock, session["user_id"]))
         flash(f"Spice '{name}' added successfully.", "success")
     except Exception:
         flash("Could not add product. SKU may already exist.", "error")
     return redirect(url_for("inventory"))
-
 
 @app.route("/inventory/<int:product_id>/edit", methods=["POST"])
 @login_required
@@ -425,32 +282,11 @@ def edit_product(product_id):
             return redirect(url_for("inventory"))
 
         previous_stock = product["stock"]
-        conn.execute(
-            """
-            UPDATE products
-            SET name = ?, description = ?, price = ?, price_box = ?, price_row = ?,
-                cost = ?, stock = ?, stock_singles = ?, stock_boxes = ?, stock_rows = ?,
-                units_per_box = ?, units_per_row = ?, category = ?,
-                low_stock_threshold = ?, is_active = ?, updated_at = datetime('now')
-            WHERE id = ?
-            """,
-            (
-                name, description, price, price_box, price_row, cost, stock,
-                stock_singles, stock_boxes, stock_rows,
-                units_per_box, units_per_row, category, low_stock, is_active, product_id,
-            ),
-        )
+        conn.execute("UPDATE products SET name = ?, description = ?, price = ?, price_box = ?, price_row = ?, cost = ?, stock = ?, stock_singles = ?, stock_boxes = ?, stock_rows = ?, units_per_box = ?, units_per_row = ?, category = ?, low_stock_threshold = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?", (name, description, price, price_box, price_row, cost, stock, stock_singles, stock_boxes, stock_rows, units_per_box, units_per_row, category, low_stock, is_active, product_id))
         if stock != previous_stock:
-            conn.execute(
-                """
-                INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
-                VALUES (?, ?, ?, ?, 'Stock updated via edit', ?)
-                """,
-                (product_id, stock - previous_stock, previous_stock, stock, session["user_id"]),
-            )
+            conn.execute("INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by) VALUES (?, ?, ?, ?, 'Stock updated via edit', ?)", (product_id, stock - previous_stock, previous_stock, stock, session["user_id"]))
     flash("Product updated.", "success")
     return redirect(url_for("inventory"))
-
 
 @app.route("/inventory/<int:product_id>/adjust", methods=["POST"])
 @login_required
@@ -462,9 +298,7 @@ def adjust_stock(product_id):
     reason = request.form.get("reason", "Manual adjustment").strip() or "Manual adjustment"
 
     with get_db() as conn:
-        product = conn.execute(
-            "SELECT * FROM products WHERE id = ?", (product_id,)
-        ).fetchone()
+        product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
         if not product:
             flash("Product not found.", "error")
             return redirect(url_for("inventory"))
@@ -482,34 +316,17 @@ def adjust_stock(product_id):
         previous_stock = product["stock"]
         change = new_stock - previous_stock
 
-        conn.execute(
-            """
-            UPDATE products
-            SET stock = ?, stock_singles = ?, stock_boxes = ?, stock_rows = ?,
-                updated_at = datetime('now')
-            WHERE id = ?
-            """,
-            (new_stock, stock_singles, stock_boxes, stock_rows, product_id),
-        )
-        conn.execute(
-            """
-            INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            (product_id, change, previous_stock, new_stock, reason, session["user_id"]),
-        )
+        conn.execute("UPDATE products SET stock = ?, stock_singles = ?, stock_boxes = ?, stock_rows = ?, updated_at = datetime('now') WHERE id = ?", (new_stock, stock_singles, stock_boxes, stock_rows, product_id))
+        conn.execute("INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)", (product_id, change, previous_stock, new_stock, reason, session["user_id"]))
     flash("Stock adjusted successfully.", "success")
     return redirect(url_for("inventory"))
-
 
 @app.route("/inventory/<int:product_id>/clear-stock", methods=["POST"])
 @login_required
 @admin_required
 def clear_stock(product_id):
     with get_db() as conn:
-        product = conn.execute(
-            "SELECT * FROM products WHERE id = ?", (product_id,)
-        ).fetchone()
+        product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
         if not product:
             flash("Product not found.", "error")
             return redirect(url_for("inventory"))
@@ -518,122 +335,55 @@ def clear_stock(product_id):
             flash("Stock is already zero.", "error")
             return redirect(url_for("inventory"))
 
-        conn.execute(
-            """
-            UPDATE products
-            SET stock = 0, stock_singles = 0, stock_boxes = 0, stock_rows = 0,
-                updated_at = datetime('now')
-            WHERE id = ?
-            """,
-            (product_id,),
-        )
-        conn.execute(
-            """
-            INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
-            VALUES (?, ?, ?, 0, 'Stock cleared', ?)
-            """,
-            (product_id, -product["stock"], product["stock"], session["user_id"]),
-        )
+        conn.execute("UPDATE products SET stock = 0, stock_singles = 0, stock_boxes = 0, stock_rows = 0, updated_at = datetime('now') WHERE id = ?", (product_id,))
+        conn.execute("INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by) VALUES (?, ?, ?, 0, 'Stock cleared', ?)", (product_id, -product["stock"], product["stock"], session["user_id"]))
     flash(f"All stock removed for '{product['name']}'.", "success")
     return redirect(url_for("inventory"))
-
 
 @app.route("/inventory/<int:product_id>/delete", methods=["POST"])
 @login_required
 @admin_required
 def delete_product(product_id):
     with get_db() as conn:
-        product = conn.execute(
-            "SELECT * FROM products WHERE id = ?", (product_id,)
-        ).fetchone()
+        product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
         if not product:
             flash("Product not found.", "error")
             return redirect(url_for("inventory"))
 
-        sale_count = conn.execute(
-            "SELECT COUNT(*) AS c FROM sale_items WHERE product_id = ?",
-            (product_id,),
-        ).fetchone()["c"]
+        sale_count = conn.execute("SELECT COUNT(*) AS c FROM sale_items WHERE product_id = ?", (product_id,)).fetchone()["c"]
 
         if sale_count > 0:
             if product["stock"] > 0:
-                conn.execute(
-                    """
-                    INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
-                    VALUES (?, ?, ?, 0, 'Stock cleared on product removal', ?)
-                    """,
-                    (product_id, -product["stock"], product["stock"], session["user_id"]),
-                )
-            conn.execute(
-                """
-                UPDATE products
-                SET is_active = 0, stock = 0, stock_singles = 0, stock_boxes = 0, stock_rows = 0,
-                    updated_at = datetime('now')
-                WHERE id = ?
-                """,
-                (product_id,),
-            )
-            flash(
-                f"'{product['name']}' removed from inventory. Past sales records are kept.",
-                "success",
-            )
+                conn.execute("INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by) VALUES (?, ?, ?, 0, 'Stock cleared on product removal', ?)", (product_id, -product["stock"], product["stock"], session["user_id"]))
+            conn.execute("UPDATE products SET is_active = 0, stock = 0, stock_singles = 0, stock_boxes = 0, stock_rows = 0, updated_at = datetime('now') WHERE id = ?", (product_id,))
+            flash(f"'{product['name']}' removed from inventory. Past sales records are kept.", "success")
         else:
             conn.execute("DELETE FROM inventory_logs WHERE product_id = ?", (product_id,))
             conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
             flash(f"Product '{product['name']}' permanently deleted.", "success")
     return redirect(url_for("inventory"))
 
-
 @app.route("/pos")
 @login_required
 @staff_required
 def pos():
     with get_db() as conn:
-        products = conn.execute(
-            """
-            SELECT * FROM products
-            WHERE is_active = 1
-              AND (stock_singles > 0 OR stock_boxes > 0 OR stock_rows > 0 OR stock > 0)
-            ORDER BY name
-            """
-        ).fetchall()
+        products = conn.execute("SELECT * FROM products WHERE is_active = 1 AND (stock_singles > 0 OR stock_boxes > 0 OR stock_rows > 0 OR stock > 0) ORDER BY name").fetchall()
     products_json = [_product_json(p) for p in products]
     return render_template("pos.html", products=products, products_json=products_json)
-
 
 @app.route("/receipts")
 @login_required
 @staff_required
 def receipts():
     with get_db() as conn:
-        products = conn.execute(
-            """
-            SELECT * FROM products
-            WHERE is_active = 1
-              AND (stock_singles > 0 OR stock_boxes > 0 OR stock_rows > 0 OR stock > 0)
-            ORDER BY name
-            """
-        ).fetchall()
-        recent_sales = conn.execute(
-            """
-            SELECT s.*, u.username, u.full_name,
-                   (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count
-            FROM sales s
-            JOIN users u ON u.id = s.created_by
-            ORDER BY s.created_at DESC LIMIT 20
-            """
-        ).fetchall()
+        products = conn.execute("SELECT * FROM products WHERE is_active = 1 AND (stock_singles > 0 OR stock_boxes > 0 OR stock_rows > 0 OR stock > 0) ORDER BY name").fetchall()
+        recent_sales = conn.execute("SELECT s.*, u.username, u.full_name, (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count FROM sales s JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT 20").fetchall()
     products_json = [_product_json(p) for p in products]
-    return render_template(
-        "receipts.html",
-        products_json=products_json,
-        recent_sales=recent_sales,
-    )
-
+    return render_template("receipts.html", products_json=products_json, recent_sales=recent_sales)
 
 class CheckoutError(Exception):
     pass
-
 
 @app.route("/api/checkout", methods=["POST"])
 @login_required
@@ -656,10 +406,7 @@ def checkout():
             line_items = []
 
             for item in items:
-                product = conn.execute(
-                    "SELECT * FROM products WHERE id = ? AND is_active = 1",
-                    (item["product_id"],),
-                ).fetchone()
+                product = conn.execute("SELECT * FROM products WHERE id = ? AND is_active = 1", (item["product_id"],)).fetchone()
                 if not product:
                     raise CheckoutError(f"Product {item['product_id']} not found")
 
@@ -673,9 +420,7 @@ def checkout():
 
                 available = stock_count(product, unit_type)
                 if available < qty:
-                    raise CheckoutError(
-                        f"Insufficient stock for {product['name']} ({unit_label(unit_type)})"
-                    )
+                    raise CheckoutError(f"Insufficient stock for {product['name']} ({unit_label(unit_type)})")
 
                 base_qty = to_singles(qty, unit_type, product)
                 price = unit_price(product, unit_type)
@@ -683,70 +428,24 @@ def checkout():
                 total += line_total
                 line_items.append((product, qty, unit_type, base_qty, price, line_total))
 
-            sale_id = conn.execute(
-                """
-                INSERT INTO sales (sale_number, total_amount, payment_method, customer_name, notes, created_by)
-                VALUES (?, ?, ?, ?, ?, ?)
-                RETURNING id
-                """,
-                (sale_number, total, payment_method, customer_name, notes, session["user_id"]),
-            ).fetchone()["id"]
+            sale_id = conn.execute("INSERT INTO sales (sale_number, total_amount, payment_method, customer_name, notes, created_by) VALUES (?, ?, ?, ?, ?, ?) RETURNING id", (sale_number, total, payment_method, customer_name, notes, session["user_id"])).fetchone()["id"]
 
             for product, qty, unit_type, base_qty, price, line_total in line_items:
                 display_name = f"{product['name']} ({unit_label(unit_type)})"
-                conn.execute(
-                    """
-                    INSERT INTO sale_items (
-                        sale_id, product_id, product_name, quantity, unit_type,
-                        base_quantity, unit_price, line_total
-                    )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        sale_id, product["id"], display_name, qty, unit_type,
-                        base_qty, price, line_total,
-                    ),
-                )
+                conn.execute("INSERT INTO sale_items (sale_id, product_id, product_name, quantity, unit_type, base_quantity, unit_price, line_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (sale_id, product["id"], display_name, qty, unit_type, base_qty, price, line_total))
                 result = deduct_stock(product, unit_type, qty)
                 if result is None:
                     raise CheckoutError(f"Insufficient stock for {product['name']}")
 
                 stock_singles, stock_boxes, stock_rows, new_stock = result
-                conn.execute(
-                    """
-                    UPDATE products
-                    SET stock = ?, stock_singles = ?, stock_boxes = ?, stock_rows = ?,
-                        updated_at = datetime('now')
-                    WHERE id = ?
-                    """,
-                    (new_stock, stock_singles, stock_boxes, stock_rows, product["id"]),
-                )
-                conn.execute(
-                    """
-                    INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        product["id"],
-                        -base_qty,
-                        product["stock"],
-                        new_stock,
-                        f"Sale {sale_number}",
-                        session["user_id"],
-                    ),
-                )
+                conn.execute("UPDATE products SET stock = ?, stock_singles = ?, stock_boxes = ?, stock_rows = ?, updated_at = datetime('now') WHERE id = ?", (new_stock, stock_singles, stock_boxes, stock_rows, product["id"]))
+                conn.execute("INSERT INTO inventory_logs (product_id, change_amount, previous_stock, new_stock, reason, created_by) VALUES (?, ?, ?, ?, ?, ?)", (product["id"], -base_qty, product["stock"], new_stock, f"Sale {sale_number}", session["user_id"]))
 
-        return jsonify({
-            "success": True,
-            "sale_id": sale_id,
-            "sale_number": sale_number,
-            "total": total,
-        })
+        return jsonify({"success": True, "sale_id": sale_id, "sale_number": sale_number, "total": total})
     except CheckoutError as e:
         return jsonify({"error": str(e)}), 400
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-
 
 @app.route("/sales")
 @login_required
@@ -766,31 +465,10 @@ def sales_history():
             params.append(date_to)
 
         if session.get("role") == "user":
-            sales = conn.execute(
-                f"""
-                SELECT s.*, u.username, u.full_name,
-                       (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count
-                FROM sales s
-                JOIN users u ON u.id = s.created_by
-                WHERE s.created_by = ?
-                ORDER BY s.created_at DESC
-                """,
-                (session["user_id"],),
-            ).fetchall()
+            sales = conn.execute(f"SELECT s.*, u.username, u.full_name, (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count FROM sales s JOIN users u ON u.id = s.created_by WHERE s.created_by = ? ORDER BY s.created_at DESC", (session["user_id"],)).fetchall()
             period_revenue = None
         else:
-            sales = conn.execute(
-                f"""
-                SELECT s.*, u.username, u.full_name,
-                       (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count
-                FROM sales s
-                JOIN users u ON u.id = s.created_by
-                WHERE 1=1{date_clause}
-                ORDER BY s.created_at DESC
-                """,
-                params,
-            ).fetchall()
-
+            sales = conn.execute(f"SELECT s.*, u.username, u.full_name, (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count FROM sales s JOIN users u ON u.id = s.created_by WHERE 1=1{date_clause} ORDER BY s.created_at DESC", params).fetchall()
             if date_from or date_to:
                 start = date.fromisoformat(date_from) if date_from else date(1900, 1, 1)
                 end = date.fromisoformat(date_to) if date_to else business_today()
@@ -802,76 +480,36 @@ def sales_history():
             else:
                 period_revenue = fetch_dashboard_revenue(conn)
 
-    return render_template(
-        "sales.html",
-        sales=sales,
-        is_admin=is_admin,
-        date_from=date_from,
-        date_to=date_to,
-        period_revenue=period_revenue,
-    )
-
+    return render_template("sales.html", sales=sales, is_admin=is_admin, date_from=date_from, date_to=date_to, period_revenue=period_revenue)
 
 @app.route("/sales/<int:sale_id>")
 @login_required
 def sale_detail(sale_id):
     with get_db() as conn:
-        sale = conn.execute(
-            """
-            SELECT s.*, u.username, u.full_name FROM sales s
-            JOIN users u ON u.id = s.created_by
-            WHERE s.id = ?
-            """,
-            (sale_id,),
-        ).fetchone()
+        sale = conn.execute("SELECT s.*, u.username, u.full_name FROM sales s JOIN users u ON u.id = s.created_by WHERE s.id = ?", (sale_id,)).fetchone()
         if not sale:
             flash("Sale not found.", "error")
             return redirect(url_for("sales_history"))
         if session.get("role") == "user" and sale["created_by"] != session["user_id"]:
             flash("You can only view your own sales.", "error")
             return redirect(url_for("sales_history"))
-        items = conn.execute(
-            "SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id",
-            (sale_id,),
-        ).fetchall()
-    return render_template(
-        "sale_detail.html",
-        sale=sale,
-        items=items,
-        is_admin=session.get("role") == "admin",
-    )
-
+        items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id", (sale_id,)).fetchall()
+    return render_template("sale_detail.html", sale=sale, items=items, is_admin=session.get("role") == "admin")
 
 @app.route("/sales/<int:sale_id>/receipt")
 @login_required
 def sale_receipt(sale_id):
     with get_db() as conn:
-        sale = conn.execute(
-            """
-            SELECT s.*, u.username, u.full_name FROM sales s
-            JOIN users u ON u.id = s.created_by
-            WHERE s.id = ?
-            """,
-            (sale_id,),
-        ).fetchone()
+        sale = conn.execute("SELECT s.*, u.username, u.full_name FROM sales s JOIN users u ON u.id = s.created_by WHERE s.id = ?", (sale_id,)).fetchone()
         if not sale:
             flash("Sale not found.", "error")
             return redirect(url_for("receipts") if session.get("role") == "user" else url_for("sales_history"))
         if session.get("role") == "user" and sale["created_by"] != session["user_id"]:
             flash("You can only view your own receipts.", "error")
             return redirect(url_for("receipts"))
-        items = conn.execute(
-            "SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id",
-            (sale_id,),
-        ).fetchall()
+        items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id", (sale_id,)).fetchall()
     auto_print = request.args.get("print") == "1"
-    return render_template(
-        "receipt.html",
-        sale=sale,
-        items=items,
-        auto_print=auto_print,
-    )
-
+    return render_template("receipt.html", sale=sale, items=items, auto_print=auto_print)
 
 def _parse_log_datetime(raw: str) -> str | None:
     value = raw.strip().replace("T", " ")
@@ -885,7 +523,6 @@ def _parse_log_datetime(raw: str) -> str | None:
     except ValueError:
         return None
     return value
-
 
 @app.route("/inventory/logs")
 @login_required
@@ -915,25 +552,8 @@ def inventory_logs():
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
     with get_db() as conn:
-        logs = conn.execute(
-            f"""
-            SELECT l.*, p.name AS product_name, p.sku, u.username, u.full_name
-            FROM inventory_logs l
-            JOIN products p ON p.id = l.product_id
-            JOIN users u ON u.id = l.created_by
-            {where}
-            ORDER BY l.created_at DESC
-            """,
-            params,
-        ).fetchall()
-    return render_template(
-        "inventory_logs.html",
-        logs=logs,
-        from_value=from_raw.replace("T", " ")[:16],
-        to_value=to_raw.replace("T", " ")[:16],
-        filtered=bool(clauses),
-    )
-
+        logs = conn.execute(f"SELECT l.*, p.name AS product_name, p.sku, u.username, u.full_name FROM inventory_logs l JOIN products p ON p.id = l.product_id JOIN users u ON u.id = l.created_by {where} ORDER BY l.created_at DESC", params).fetchall()
+    return render_template("inventory_logs.html", logs=logs, from_value=from_raw.replace("T", " ")[:16], to_value=to_raw.replace("T", " ")[:16], filtered=bool(clauses))
 
 def _clear_sales_in_range(conn, date_from: str | None, date_to: str | None):
     clauses = []
@@ -946,10 +566,7 @@ def _clear_sales_in_range(conn, date_from: str | None, date_to: str | None):
         params.append(date_to)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
-    sales = conn.execute(
-        f"SELECT id, sale_number FROM sales {where}",
-        params,
-    ).fetchall()
+    sales = conn.execute(f"SELECT id, sale_number FROM sales {where}", params).fetchall()
     if not sales:
         return 0
 
@@ -958,30 +575,20 @@ def _clear_sales_in_range(conn, date_from: str | None, date_to: str | None):
     conn.execute(f"DELETE FROM sale_items WHERE sale_id IN ({placeholders})", sale_ids)
 
     for sale in sales:
-        conn.execute(
-            "DELETE FROM inventory_logs WHERE reason = ?",
-            (f"Sale {sale['sale_number']}",),
-        )
+        conn.execute("DELETE FROM inventory_logs WHERE reason = ?", (f"Sale {sale['sale_number']}",))
 
     conn.execute(f"DELETE FROM sales {where}", params)
     return len(sales)
 
-
 def _delete_sale(conn, sale_id: int) -> bool:
-    sale = conn.execute(
-        "SELECT id, sale_number FROM sales WHERE id = ?", (sale_id,)
-    ).fetchone()
+    sale = conn.execute("SELECT id, sale_number FROM sales WHERE id = ?", (sale_id,)).fetchone()
     if not sale:
         return False
 
     conn.execute("DELETE FROM sale_items WHERE sale_id = ?", (sale_id,))
-    conn.execute(
-        "DELETE FROM inventory_logs WHERE reason = ?",
-        (f"Sale {sale['sale_number']}",),
-    )
+    conn.execute("DELETE FROM inventory_logs WHERE reason = ?", (f"Sale {sale['sale_number']}",))
     conn.execute("DELETE FROM sales WHERE id = ?", (sale_id,))
     return True
-
 
 @app.route("/admin/sales/clear-all", methods=["POST"])
 @login_required
@@ -1001,7 +608,6 @@ def admin_clear_all_sales():
 
     flash(f"All sales records cleared ({deleted} sales removed).", "success")
     return redirect(url_for("sales_history"))
-
 
 @app.route("/admin/sales/clear-range", methods=["POST"])
 @login_required
@@ -1028,7 +634,6 @@ def admin_clear_sales_range():
     flash(f"Removed {deleted} sales from the selected period.", "success")
     return redirect(url_for("sales_history", date_from=date_from, date_to=date_to))
 
-
 @app.route("/admin/sales/<int:sale_id>/delete", methods=["POST"])
 @login_required
 @admin_required
@@ -1050,18 +655,12 @@ def admin_delete_sale(sale_id):
     flash("Sale record and receipt removed.", "success")
     return redirect(url_for("sales_history"))
 
-
 @app.route("/admin/users")
 @login_required
 @admin_required
 def admin_users():
     users = list_users()
-    return render_template(
-        "admin_users.html",
-        users=users,
-        current_username=session.get("username", ""),
-    )
-
+    return render_template("admin_users.html", users=users, current_username=session.get("username", ""))
 
 @app.route("/admin/change-username", methods=["POST"])
 @login_required
@@ -1088,7 +687,6 @@ def admin_change_username():
     flash("Username updated successfully.", "success")
     return redirect(url_for("admin_users"))
 
-
 @app.route("/admin/change-password", methods=["POST"])
 @login_required
 @admin_required
@@ -1113,7 +711,6 @@ def admin_change_password():
     update_user_password(session["user_id"], new_password)
     flash("Admin password updated successfully.", "success")
     return redirect(url_for("admin_users"))
-
 
 @app.route("/admin/users/add", methods=["POST"])
 @login_required
@@ -1148,7 +745,6 @@ def admin_add_user():
     except Exception:
         flash("Could not create user. Username may already exist.", "error")
     return redirect(url_for("admin_users"))
-
 
 @app.route("/admin/users/<int:user_id>/edit", methods=["POST"])
 @login_required
@@ -1188,12 +784,7 @@ def admin_edit_user(user_id):
             flash("You cannot remove your own admin role.", "error")
             return redirect(url_for("admin_users"))
 
-        update_user_details(
-            user_id,
-            full_name=full_name,
-            role=role,
-            is_active=is_active,
-        )
+        update_user_details(user_id, full_name=full_name, role=role, is_active=is_active)
 
         if user_id == session["user_id"] and role != session.get("role"):
             session["role"] = role
@@ -1209,7 +800,6 @@ def admin_edit_user(user_id):
 
     flash(f"User '{user['username']}' updated.", "success")
     return redirect(url_for("admin_users"))
-
 
 @app.route("/admin/users/<int:user_id>/delete", methods=["POST"])
 @login_required
@@ -1229,20 +819,14 @@ def admin_delete_user(user_id):
             flash("Cannot remove the last active admin account.", "error")
             return redirect(url_for("admin_users"))
 
-        sale_count = conn.execute(
-            "SELECT COUNT(*) AS c FROM sales WHERE created_by = ?", (user_id,)
-        ).fetchone()["c"]
+        sale_count = conn.execute("SELECT COUNT(*) AS c FROM sales WHERE created_by = ?", (user_id,)).fetchone()["c"]
         if sale_count > 0:
             conn.execute("UPDATE users SET is_active = 0 WHERE id = ?", (user_id,))
-            flash(
-                f"User '{user['username']}' has sales history and was deactivated instead of deleted.",
-                "success",
-            )
+            flash(f"User '{user['username']}' has sales history and was deactivated instead of deleted.", "success")
         else:
             conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
             flash(f"User '{user['username']}' removed.", "success")
     return redirect(url_for("admin_users"))
-
 
 if __name__ == "__main__":
     init_db()
