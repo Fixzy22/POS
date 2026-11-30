@@ -32,15 +32,22 @@ PRODUCT_MIGRATIONS = [
 ]
 
 
-def database_url() -> str:
-    url = os.environ.get("DATABASE_URL", "").strip()
+def database_url(direct: bool = False) -> str:
+    if direct:
+        url = os.environ.get("DATABASE_URL_DIRECT", "").strip()
+        if not url:
+            # Fallback: try removing -pooler from the main URL
+            url = os.environ.get("DATABASE_URL", "").strip()
+            url = url.replace("-pooler", "")
+    else:
+        url = os.environ.get("DATABASE_URL", "").strip()
+
     if not url:
         raise RuntimeError(
             "DATABASE_URL is not set. Add your Neon connection string to the environment."
         )
     if url.startswith("postgres://"):
-        url = "postgresql://" + url[len("postgres://") :]
-    # Some Neon URIs include channel_binding, which older libpq builds reject.
+        url = "postgresql://" + url[len("postgres://"):]
     url = url.replace("&channel_binding=require", "").replace("?channel_binding=require&", "?").replace("?channel_binding=require", "")
     return url
 
@@ -76,9 +83,9 @@ class PgConnection:
         self._conn.close()
 
 
-def get_connection():
+def get_connection(direct: bool = False):
     conn = psycopg2.connect(
-        database_url(),
+        database_url(direct=direct),
         cursor_factory=RealDictCursor,
         connect_timeout=15,
     )
@@ -88,8 +95,8 @@ def get_connection():
 
 
 @contextmanager
-def get_db():
-    conn = get_connection()
+def get_db(direct: bool = False):
+    conn = get_connection(direct=direct)
     try:
         yield conn
         conn.commit()
@@ -167,7 +174,7 @@ def _ensure_admin_user(conn):
 
 
 def init_db():
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         conn.executescript(
             """
             CREATE TABLE IF NOT EXISTS users (
@@ -270,7 +277,7 @@ def init_db():
 
 
 def verify_user(username: str, password: str):
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         user = conn.execute(
             "SELECT * FROM users WHERE username = ? AND is_active = 1", (username,)
         ).fetchone()
@@ -280,7 +287,7 @@ def verify_user(username: str, password: str):
 
 
 def create_user(username: str, password: str, full_name: str = "", role: str = "user"):
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         conn.execute(
             """
             INSERT INTO users (username, password_hash, full_name, role, is_active)
@@ -291,7 +298,7 @@ def create_user(username: str, password: str, full_name: str = "", role: str = "
 
 
 def update_user_password(user_id: int, password: str):
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         conn.execute(
             "UPDATE users SET password_hash = ? WHERE id = ?",
             (generate_password_hash(password), user_id),
@@ -299,7 +306,7 @@ def update_user_password(user_id: int, password: str):
 
 
 def username_taken(username: str, exclude_user_id: int | None = None) -> bool:
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         if exclude_user_id:
             row = conn.execute(
                 "SELECT id FROM users WHERE username = ? AND id != ?",
@@ -314,7 +321,7 @@ def username_taken(username: str, exclude_user_id: int | None = None) -> bool:
 
 
 def count_active_admins(exclude_user_id: int | None = None) -> int:
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         if exclude_user_id:
             row = conn.execute(
                 """
@@ -331,7 +338,7 @@ def count_active_admins(exclude_user_id: int | None = None) -> int:
 
 
 def update_user_username(user_id: int, username: str):
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         conn.execute(
             "UPDATE users SET username = ? WHERE id = ?",
             (username, user_id),
@@ -359,7 +366,7 @@ def update_user_details(
     if not fields:
         return
     values.append(user_id)
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         conn.execute(
             f"UPDATE users SET {', '.join(fields)} WHERE id = ?",
             values,
@@ -374,13 +381,13 @@ def verify_user_password(user_id: int, password: str) -> bool:
 
 
 def list_users():
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         return conn.execute(
             "SELECT id, username, full_name, role, is_active, created_at FROM users ORDER BY role, username"
         ).fetchall()
 
 
 def get_user_by_id(user_id: int):
-    with get_db() as conn:
+    with get_db(direct=True or os.environ.get("DIRECT_DB", "").strip() == "1") as conn:
         user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         return dict(user) if user else None

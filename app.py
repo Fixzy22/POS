@@ -214,8 +214,10 @@ def ensure_db():
         return
     with _db_init_lock:
         if not _db_initialized:
+            # init_db() now handles the direct connection internally for DDL
             init_db()
             _db_initialized = True
+            # Standard queries can safely use the pooled connection
             with get_db() as conn:
                 product_count = conn.execute(
                     "SELECT COUNT(*) AS c FROM products"
