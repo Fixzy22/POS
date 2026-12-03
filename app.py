@@ -167,19 +167,33 @@ def _product_json(p):
 _db_initialized = False
 _db_init_lock = threading.Lock()
 
+def _safe_db_error(exc: Exception) -> str:
+    message = str(exc)
+    message = message.replace(os.environ.get("DATABASE_URL", "___none___"), "***")
+    for key in ("DATABASE_URL", "DATABASE_URL_DIRECT", "DATABASE_URL_UNPOOLED", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"):
+        secret = os.environ.get(key, "")
+        if secret:
+            message = message.replace(secret, "***")
+    return f"Database startup failed ({type(exc).__name__}): {message[:400]}"
+
 @app.before_request
 def ensure_db():
     global _db_initialized
-    if _db_initialized:
+    if request.endpoint == "static" or _db_initialized:
         return
     with _db_init_lock:
-        if not _db_initialized:
+        if _db_initialized:
+            return
+        try:
             init_db()
-            _db_initialized = True
             with get_db() as conn:
                 product_count = conn.execute("SELECT COUNT(*) AS c FROM products").fetchone()["c"]
                 user_count = conn.execute("SELECT COUNT(*) AS c FROM users").fetchone()["c"]
+            _db_initialized = True
             app.logger.info("Using Neon Postgres (%s products, %s users)", product_count, user_count)
+        except Exception as exc:
+            app.logger.exception("Database startup failed")
+            return _safe_db_error(exc), 503
 
 @app.route("/")
 def index():
