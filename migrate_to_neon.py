@@ -15,7 +15,7 @@ import os
 import sqlite3
 
 import psycopg2
-from psycopg2.extras import RealDictCursor
+from psycopg2.extras import RealDictCursor, execute_values
 
 from db import database_url, init_db
 
@@ -37,12 +37,14 @@ def main():
             "Download /var/data/pos.db from Render and set SQLITE_DB if it lives elsewhere."
         )
 
-    print("Creating Neon tables...")
+    print("Creating Neon tables...", flush=True)
     init_db()
 
     sqlite_conn = sqlite3.connect(SQLITE_DB)
     sqlite_conn.row_factory = sqlite3.Row
-    pg_conn = psycopg2.connect(database_url(), cursor_factory=RealDictCursor)
+    # Bulk copy uses the direct Neon host. The pooled host is for the web app.
+    direct_url = database_url().replace("-pooler", "")
+    pg_conn = psycopg2.connect(direct_url, cursor_factory=RealDictCursor)
     pg_conn.autocommit = False
     try:
         with pg_conn.cursor() as cur:
@@ -70,11 +72,12 @@ def main():
                     continue
 
                 col_sql = ", ".join(f'"{name}"' for name in columns)
-                placeholders = ", ".join(["%s"] * len(columns))
                 payload = [tuple(row[name] for name in columns) for row in rows]
-                cur.executemany(
-                    f'INSERT INTO "{table}" ({col_sql}) VALUES ({placeholders})',
+                execute_values(
+                    cur,
+                    f'INSERT INTO "{table}" ({col_sql}) VALUES %s',
                     payload,
+                    page_size=500,
                 )
                 cur.execute(f'SELECT COALESCE(MAX(id), 0) AS max_id FROM "{table}"')
                 max_id = cur.fetchone()["max_id"]
@@ -83,7 +86,7 @@ def main():
                         "SELECT setval(pg_get_serial_sequence(%s, 'id'), %s)",
                         (table, max_id),
                     )
-                print(f"{table}: inserted {len(rows)} rows")
+                print(f"{table}: inserted {len(rows)} rows", flush=True)
         pg_conn.commit()
     except Exception:
         pg_conn.rollback()

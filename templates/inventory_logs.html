@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Inventory Logs{% endblock %}
 {% block content %}
 <div class="flex flex-col lg:flex-row justify-between items-start gap-4 mb-6">
   <div>
-    <h1 class="text-2xl font-bold">Inventory Change Log</h1>
+    <h1 class="page-title text-2xl font-bold">{{ icon('logs') }} Inventory Change Log</h1>
     <p class="text-slate-400 text-sm mt-1">Every stock change since you started using the system. Use the dates below to narrow the list.</p>
   </div>
 </div>

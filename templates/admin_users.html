@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Manage Users - {{ company_name }}{% endblock %}
 {% block content %}
 <div class="flex flex-col lg:flex-row justify-between items-start gap-6 mb-6">
   <div>
-    <h1 class="text-2xl font-bold">Manage Users</h1>
+    <h1 class="page-title text-2xl font-bold">{{ icon('users') }} Manage Users</h1>
     <p class="text-slate-400 text-sm">Create accounts, assign admin or staff roles, and manage your own login details.</p>
   </div>
 </div>

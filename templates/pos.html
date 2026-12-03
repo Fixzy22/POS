@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Point of Sale - {{ company_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold mb-2">Point of Sale</h1>
+<h1 class="page-title text-2xl font-bold mb-2">{{ icon('pos') }} Point of Sale</h1>
 <p class="text-slate-400 text-sm mb-6">Sell spices by single unit, box, or row.</p>
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Sales History - {{ company_name }}{% endblock %}
 {% block content %}
 <div class="flex flex-col lg:flex-row justify-between items-start gap-4 mb-6">
   <div>
-    <h1 class="text-2xl font-bold">{% if is_admin %}Sales &amp; Revenue Reports{% else %}My Sales{% endif %}</h1>
+    <h1 class="page-title text-2xl font-bold">{{ icon('sales') }} {% if is_admin %}Sales &amp; Revenue Reports{% else %}My Sales{% endif %}</h1>
     <p class="text-slate-400 text-sm mt-1">
-      {% if is_admin %}Pick dates from the calendar, view revenue, and manage sales records{% else %}Your recorded sales and receipts{% endif %}
+      {% if is_admin %}Choose a date and time, then review revenue and each payment{% else %}Your recorded sales and receipts{% endif %}
     </p>
   </div>
 </div>
@@ -23,9 +24,9 @@
       </p>
     </div>
     <div class="stat-card">
-      <p class="stat-label">Records Shown</p>
-      <p class="stat-value">{{ sales|length }}</p>
-      <p class="text-xs text-slate-500">Matching your date filter</p>
+      <p class="stat-label">Expenditure in this period</p>
+      <p class="stat-value">{{ expense_total|money }}</p>
+      <p class="text-xs text-slate-500">Net {{ (period_revenue.revenue - expense_total)|money }}</p>
     </div>
   </div>
   {% else %}
@@ -53,35 +54,75 @@
   </div>
   {% endif %}
 </section>
+{% endif %}
+
+{% if not is_admin and payment_history %}
+<section class="mb-6">
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div class="stat-card">
+      <p class="stat-label">{% if filtered %}Revenue in this period{% else %}My revenue{% endif %}</p>
+      <p class="stat-value">{{ shown_revenue|money }}</p>
+      <p class="text-xs text-slate-500">{{ sales|length }} sale{% if sales|length != 1 %}s{% endif %}{% if from_value or to_value %} · {{ from_value or 'start' }} to {{ to_value or 'now' }}{% endif %}</p>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% if payment_history %}
+<div class="card p-5 mb-6">
+  <h2 class="font-semibold mb-3">Payment History</h2>
+  <p class="text-xs text-slate-500 mb-3">Totals by payment method for the selected date and time. Leave the fields empty to see every payment.</p>
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    {% for payment in payment_history.payments %}
+    <div class="stat-card">
+      <p class="stat-label capitalize">{{ payment.method }}</p>
+      <p class="stat-value">{{ payment.revenue|money }}</p>
+      <p class="text-xs text-slate-500">{{ payment.transactions }} payment{% if payment.transactions != 1 %}s{% endif %}</p>
+    </div>
+    {% else %}
+    <p class="text-sm text-slate-500">No payments in this period.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
 
 <div class="card p-5 mb-6">
-  <h2 class="font-semibold mb-3">Filter by Date</h2>
-  <p class="text-xs text-slate-500 mb-3">Click a date field to open the calendar picker.</p>
+  <h2 class="font-semibold mb-3">Filter by date and time</h2>
   <form method="GET" action="{{ url_for('sales_history') }}" class="flex flex-col sm:flex-row flex-wrap gap-3 items-end">
     <div>
       <label class="label">From</label>
-      <input type="text" name="date_from" value="{{ date_from }}" class="input date-picker" placeholder="Select start date">
+      <input type="text" name="from" value="{{ from_value }}" class="input datetime-picker" placeholder="Start date and time">
     </div>
     <div>
       <label class="label">To</label>
-      <input type="text" name="date_to" value="{{ date_to }}" class="input date-picker" placeholder="Select end date">
+      <input type="text" name="to" value="{{ to_value }}" class="input datetime-picker" placeholder="End date and time">
+    </div>
+    <div>
+      <label class="label">Payment</label>
+      <select name="payment_method" class="input">
+        <option value="">All methods</option>
+        <option value="cash" {% if payment_method == 'cash' %}selected{% endif %}>Cash</option>
+        <option value="card" {% if payment_method == 'card' %}selected{% endif %}>Card</option>
+        <option value="mobile" {% if payment_method == 'mobile' %}selected{% endif %}>Mobile Pay</option>
+      </select>
     </div>
     <button type="submit" class="btn-primary">Apply Filter</button>
-    {% if date_from or date_to %}
+    {% if filtered %}
     <a href="{{ url_for('sales_history') }}" class="btn-secondary">Clear Filter</a>
     {% endif %}
   </form>
 </div>
 
+{% if is_admin %}
 <div class="card p-5 mb-6 border border-red-900/40">
   <h2 class="font-semibold text-red-400 mb-2">Clear Sales Records</h2>
   <p class="text-sm text-slate-400 mb-4">
     Permanently removes sales and receipts from the system. This cannot be undone. Current stock levels are not changed.
   </p>
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-    {% if date_from or date_to %}
+    {% if filtered %}
     <form method="POST" action="{{ url_for('admin_clear_sales_range') }}" class="space-y-3 p-4 rounded-lg bg-slate-900/50"
-          onsubmit="return confirm({{ ('Delete all sales from ' ~ (date_from or 'start') ~ ' to ' ~ (date_to or 'end') ~ '?')|tojson }})">
+          onsubmit="return confirm({{ ('Delete all sales from ' ~ (from_value or 'the start') ~ ' to ' ~ (to_value or 'the end') ~ '?')|tojson }})">
       <input type="hidden" name="date_from" value="{{ date_from }}">
       <input type="hidden" name="date_to" value="{{ date_to }}">
       <p class="text-sm font-medium">Clear selected date range</p>
@@ -145,7 +186,7 @@
         {% else %}
         <tr>
           <td colspan="8" class="td text-center text-slate-500 py-8">
-            {% if is_admin and (date_from or date_to) %}No sales found for the selected dates.{% else %}No sales recorded yet.{% endif %}
+            {% if is_admin and filtered %}No payments found for the selected date and time.{% else %}No sales recorded yet.{% endif %}
           </td>
         </tr>
         {% endfor %}

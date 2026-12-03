@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -5,49 +6,64 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}{{ company_name }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=3">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <script>window.CURRENCY_SYMBOL = {{ currency_symbol|tojson }};</script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col" data-home-url="{{ url_for('home') }}">
   {% if session.get('user_id') %}
-  <nav class="bg-slate-900 border-b border-slate-800 sticky top-0 z-50 no-print">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-      <div class="flex items-center gap-6">
-        <a href="{{ url_for('home') }}" class="text-lg font-bold text-amber-400">
-          {{ company_name }}
-          <span class="hidden sm:inline text-xs font-normal text-slate-500 ml-1">{{ company_tagline }}</span>
-        </a>
-        <div class="hidden md:flex gap-4 text-sm">
-          {% if session.get('role') == 'admin' %}
-          <a href="{{ url_for('dashboard') }}" class="nav-link">Dashboard</a>
-          <a href="{{ url_for('inventory') }}" class="nav-link">Inventory</a>
-          <a href="{{ url_for('sales_history') }}" class="nav-link">Sales &amp; Reports</a>
-          <a href="{{ url_for('inventory_logs') }}" class="nav-link">Stock Logs</a>
-          <a href="{{ url_for('admin_users') }}" class="nav-link">Users</a>
-          {% else %}
-          <a href="{{ url_for('pos') }}" class="nav-link">Point of Sale</a>
-          <a href="{{ url_for('receipts') }}" class="nav-link">Receipts</a>
-          <a href="{{ url_for('sales_history') }}" class="nav-link">My Sales</a>
-          <a href="{{ url_for('inventory') }}" class="nav-link">Inventory</a>
-          {% endif %}
-        </div>
+  <nav class="pos-bar sticky top-0 z-50 no-print">
+    <div class="pos-bar-inner max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <a href="{{ url_for('home') }}" class="text-lg font-bold pos-brand whitespace-nowrap">
+        {{ icon('register') }}
+        <span>{{ company_name }}</span>
+        <span class="hidden lg:inline text-xs font-normal pos-tagline">{{ company_tagline }}</span>
+      </a>
+      <div class="pos-links">
+        {% if session.get('role') == 'admin' %}
+        <a href="{{ url_for('dashboard') }}" class="nav-link{% if request.endpoint == 'dashboard' %} is-active{% endif %}">{{ icon('dashboard') }}<span>Dashboard</span></a>
+        <a href="{{ url_for('inventory') }}" class="nav-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Inventory</span></a>
+        <a href="{{ url_for('sales_history') }}" class="nav-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
+        <a href="{{ url_for('expenditures') }}" class="nav-link{% if request.endpoint == 'expenditures' %} is-active{% endif %}">{{ icon('spend') }}<span>Expenditures</span></a>
+        <a href="{{ url_for('inventory_logs') }}" class="nav-link{% if request.endpoint == 'inventory_logs' %} is-active{% endif %}">{{ icon('logs') }}<span>Stock Logs</span></a>
+        <a href="{{ url_for('admin_users') }}" class="nav-link{% if request.endpoint == 'admin_users' %} is-active{% endif %}">{{ icon('users') }}<span>Users</span></a>
+        {% else %}
+        <a href="{{ url_for('pos') }}" class="nav-link{% if request.endpoint == 'pos' %} is-active{% endif %}">{{ icon('pos') }}<span>Point of Sale</span></a>
+        <a href="{{ url_for('receipts') }}" class="nav-link{% if request.endpoint == 'receipts' %} is-active{% endif %}">{{ icon('receipt') }}<span>Receipts</span></a>
+        <a href="{{ url_for('sales_history') }}" class="nav-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>My Sales</span></a>
+        <a href="{{ url_for('inventory') }}" class="nav-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Inventory</span></a>
+        {% endif %}
       </div>
-      <div class="flex items-center gap-4 text-sm">
-        <span class="text-slate-400">
-          {% if session.get('full_name') %}{{ session.full_name }}{% else %}{{ session.get('username') }}{% endif %}
+      <div class="flex items-center gap-3 text-sm shrink-0">
+        <span class="pos-user">
+          <span class="pos-user-name">{% if session.get('full_name') %}{{ session.full_name }}{% else %}{{ session.get('username') }}{% endif %}</span>
           {% if session.get('role') == 'admin' %}<span class="badge-admin">Admin</span>{% else %}<span class="badge-staff">Staff</span>{% endif %}
         </span>
-        <a href="{{ url_for('logout') }}" class="text-red-400 hover:text-red-300">Logout</a>
+        <a href="{{ url_for('logout') }}" class="nav-link logout-link">{{ icon('logout') }}<span class="logout-label">Logout</span></a>
       </div>
     </div>
+  </nav>
+  <nav class="pos-dock no-print" aria-label="Sections">
+    {% if session.get('role') == 'admin' %}
+    <a href="{{ url_for('dashboard') }}" class="dock-link{% if request.endpoint == 'dashboard' %} is-active{% endif %}">{{ icon('dashboard') }}<span>Home</span></a>
+    <a href="{{ url_for('inventory') }}" class="dock-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Stock</span></a>
+    <a href="{{ url_for('sales_history') }}" class="dock-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
+    <a href="{{ url_for('expenditures') }}" class="dock-link{% if request.endpoint == 'expenditures' %} is-active{% endif %}">{{ icon('spend') }}<span>Spend</span></a>
+    <a href="{{ url_for('inventory_logs') }}" class="dock-link{% if request.endpoint == 'inventory_logs' %} is-active{% endif %}">{{ icon('logs') }}<span>Logs</span></a>
+    <a href="{{ url_for('admin_users') }}" class="dock-link{% if request.endpoint == 'admin_users' %} is-active{% endif %}">{{ icon('users') }}<span>Users</span></a>
+    {% else %}
+    <a href="{{ url_for('pos') }}" class="dock-link{% if request.endpoint == 'pos' %} is-active{% endif %}">{{ icon('pos') }}<span>Sell</span></a>
+    <a href="{{ url_for('receipts') }}" class="dock-link{% if request.endpoint == 'receipts' %} is-active{% endif %}">{{ icon('receipt') }}<span>Receipts</span></a>
+    <a href="{{ url_for('sales_history') }}" class="dock-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
+    <a href="{{ url_for('inventory') }}" class="dock-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Stock</span></a>
+    {% endif %}
   </nav>
   {% endif %}
 
   <main class="flex-1 max-w-7xl mx-auto px-4 py-6 w-full">
     {% if session.get('user_id') and request.endpoint != 'login' %}
     <div class="mb-4 no-print">
-      <button type="button" onclick="goBack()" class="back-button">← Back</button>
+      <button type="button" onclick="goBack()" class="back-button">{{ icon('back') }}<span>Back</span></button>
     </div>
     {% endif %}
 

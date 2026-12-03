@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Inventory - {{ company_name }}{% endblock %}
 {% block content %}
 <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
   <div>
-    <h1 class="text-2xl font-bold">Spice Inventory</h1>
+    <h1 class="page-title text-2xl font-bold">{{ icon('inventory') }} Spice Inventory</h1>
     <p class="text-slate-400 text-sm">Enter stock and prices separately for singles, boxes, and rows</p>
   </div>
   <form method="GET" class="flex gap-2 w-full sm:w-auto">

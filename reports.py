@@ -17,6 +17,57 @@ def period_bounds():
     }
 
 
+def fetch_revenue_between(conn, start: str | None, end: str | None, created_by: int | None = None, payment_method: str | None = None):
+    clauses = []
+    params = []
+    if created_by is not None:
+        clauses.append("created_by = ?")
+        params.append(created_by)
+    if start:
+        clauses.append("created_at >= ?")
+        params.append(start)
+    if end:
+        clauses.append("created_at <= ?")
+        params.append(end)
+    if payment_method:
+        clauses.append("LOWER(payment_method) = ?")
+        params.append(payment_method)
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    row = conn.execute(
+        f"""
+        SELECT COALESCE(SUM(total_amount), 0) AS revenue,
+               COUNT(*) AS transactions
+        FROM sales
+        {where}
+        """,
+        params,
+    ).fetchone()
+    methods = conn.execute(
+        f"""
+        SELECT payment_method,
+               COUNT(*) AS transactions,
+               COALESCE(SUM(total_amount), 0) AS revenue
+        FROM sales
+        {where}
+        GROUP BY payment_method
+        ORDER BY revenue DESC, payment_method
+        """,
+        params,
+    ).fetchall()
+    return {
+        "revenue": float(row["revenue"]),
+        "transactions": int(row["transactions"]),
+        "payments": [
+            {
+                "method": (method["payment_method"] or "cash"),
+                "transactions": int(method["transactions"]),
+                "revenue": float(method["revenue"]),
+            }
+            for method in methods
+        ],
+    }
+
+
 def fetch_revenue(conn, start: date, end: date):
     row = conn.execute(
         """

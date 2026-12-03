@@ -3,6 +3,7 @@ import os
 import secrets
 import threading
 from datetime import date, datetime
+from decimal import Decimal
 from functools import wraps
 
 try:
@@ -24,7 +25,7 @@ from db import (
     update_user_details, update_user_password, update_user_username,
     username_taken, verify_user, verify_user_password,
 )
-from reports import BUSINESS_TZ, business_today, fetch_dashboard_revenue, fetch_revenue
+from reports import BUSINESS_TZ, fetch_dashboard_revenue, fetch_revenue_between
 from units import (
     apply_stock_adjustment, compute_total_stock, deduct_stock, has_any_stock,
     singles_per_unit, stock_count, stock_in_units, to_singles, total_stock_singles,
@@ -67,11 +68,27 @@ def money_filter(value):
     except (TypeError, ValueError):
         return f"{CURRENCY_SYMBOL}0.00"
 
+def _json_ready(value):
+    if isinstance(value, datetime):
+        if value.tzinfo is not None:
+            value = value.astimezone(BUSINESS_TZ)
+        return value.strftime("%Y-%m-%d %H:%M:%S")
+    if isinstance(value, date):
+        return value.isoformat()
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, dict):
+        return {key: _json_ready(item) for key, item in value.items()}
+    if hasattr(value, "keys") and not isinstance(value, (str, bytes)):
+        return {key: _json_ready(value[key]) for key in value.keys()}
+    if isinstance(value, (list, tuple)):
+        return [_json_ready(item) for item in value]
+    return value
+
+
 @app.template_filter("tojson")
 def tojson_filter(value):
-    if hasattr(value, "keys"):
-        value = dict(value)
-    return json.dumps(value)
+    return json.dumps(_json_ready(value))
 
 @app.template_filter("unit_label")
 def unit_label_filter(value):
@@ -447,40 +464,109 @@ def checkout():
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+def _resolve_window():
+    from_raw = request.args.get("from", "").strip()
+    to_raw = request.args.get("to", "").strip()
+    date_from = request.args.get("date_from", "").strip()
+    date_to = request.args.get("date_to", "").strip()
+    start = _parse_log_datetime(from_raw) if from_raw else ""
+    end = _parse_log_datetime(to_raw) if to_raw else ""
+    error = None
+    if start is None or end is None:
+        error = "Enter a valid date and time."
+        start, end, from_raw, to_raw = "", "", "", ""
+    if not start and date_from:
+        start = date_from + " 00:00:00" if len(date_from) == 10 else (_parse_log_datetime(date_from) or "")
+    if not end and date_to:
+        end = date_to + " 23:59:59" if len(date_to) == 10 else (_parse_log_datetime(date_to) or "")
+    if start and end and start > end:
+        error = "The start date and time must be before the end."
+    return start, end, (start[:16] if start else ""), (end[:16] if end else ""), error
+
+
 @app.route("/sales")
 @login_required
 def sales_history():
-    date_from = request.args.get("date_from", "").strip()
-    date_to = request.args.get("date_to", "").strip()
+    start, end, from_value, to_value, window_error = _resolve_window()
+    if window_error:
+        flash(window_error, "error")
+    payment_method = request.args.get("payment_method", "").strip().lower()
     is_admin = session.get("role") == "admin"
 
     with get_db() as conn:
         params = []
-        date_clause = ""
-        if is_admin and date_from:
-            date_clause += " AND date(s.created_at) >= ?"
-            params.append(date_from)
-        if is_admin and date_to:
-            date_clause += " AND date(s.created_at) <= ?"
-            params.append(date_to)
+        clauses = []
+        if not is_admin:
+            clauses.append("s.created_by = ?")
+            params.append(session["user_id"])
+        if start:
+            clauses.append("s.created_at >= ?")
+            params.append(start)
+        if end:
+            clauses.append("s.created_at <= ?")
+            params.append(end)
+        if payment_method:
+            clauses.append("LOWER(s.payment_method) = ?")
+            params.append(payment_method)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        sales = conn.execute(
+            f"""
+            SELECT s.*, u.username, u.full_name,
+                   (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count
+            FROM sales s
+            JOIN users u ON u.id = s.created_by
+            {where}
+            ORDER BY s.created_at DESC
+            """,
+            params,
+        ).fetchall()
 
-        if session.get("role") == "user":
-            sales = conn.execute(f"SELECT s.*, u.username, u.full_name, (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count FROM sales s JOIN users u ON u.id = s.created_by WHERE s.created_by = ? ORDER BY s.created_at DESC", (session["user_id"],)).fetchall()
-            period_revenue = None
+        if is_admin and not (start or end):
+            period_revenue = fetch_dashboard_revenue(conn)
+        elif is_admin:
+            period_revenue = fetch_revenue_between(
+                conn, start or None, end or None, payment_method=payment_method or None
+            )
+            period_revenue["date_from"] = from_value
+            period_revenue["date_to"] = to_value
         else:
-            sales = conn.execute(f"SELECT s.*, u.username, u.full_name, (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) AS item_count FROM sales s JOIN users u ON u.id = s.created_by WHERE 1=1{date_clause} ORDER BY s.created_at DESC", params).fetchall()
-            if date_from or date_to:
-                start = date.fromisoformat(date_from) if date_from else date(1900, 1, 1)
-                end = date.fromisoformat(date_to) if date_to else business_today()
-                if start > end:
-                    start, end = end, start
-                period_revenue = fetch_revenue(conn, start, end)
-                period_revenue["date_from"] = start.isoformat()
-                period_revenue["date_to"] = end.isoformat()
-            else:
-                period_revenue = fetch_dashboard_revenue(conn)
+            period_revenue = None
 
-    return render_template("sales.html", sales=sales, is_admin=is_admin, date_from=date_from, date_to=date_to, period_revenue=period_revenue)
+        payment_scope = None if is_admin else session["user_id"]
+        payment_history = fetch_revenue_between(conn, start or None, end or None, payment_scope)
+        expense_total = 0.0
+        if is_admin:
+            expense_clauses = []
+            expense_params = []
+            if start:
+                expense_clauses.append("spent_at >= ?")
+                expense_params.append(start)
+            if end:
+                expense_clauses.append("spent_at <= ?")
+                expense_params.append(end)
+            expense_where = f"WHERE {' AND '.join(expense_clauses)}" if expense_clauses else ""
+            expense_row = conn.execute(
+                f"SELECT COALESCE(SUM(amount), 0) AS total FROM expenditures {expense_where}",
+                expense_params,
+            ).fetchone()
+            expense_total = float(expense_row["total"])
+
+    shown_revenue = sum(float(sale["total_amount"]) for sale in sales)
+    return render_template(
+        "sales.html",
+        sales=sales,
+        is_admin=is_admin,
+        date_from=start,
+        date_to=end,
+        from_value=from_value,
+        to_value=to_value,
+        payment_method=payment_method,
+        period_revenue=period_revenue,
+        payment_history=payment_history,
+        shown_revenue=shown_revenue,
+        expense_total=expense_total,
+        filtered=bool(start or end or payment_method),
+    )
 
 @app.route("/sales/<int:sale_id>")
 @login_required
@@ -510,6 +596,95 @@ def sale_receipt(sale_id):
         items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id", (sale_id,)).fetchall()
     auto_print = request.args.get("print") == "1"
     return render_template("receipt.html", sale=sale, items=items, auto_print=auto_print)
+
+
+@app.route("/expenditures", methods=["GET", "POST"])
+@login_required
+@admin_required
+def expenditures():
+    if request.method == "POST":
+        description = request.form.get("description", "").strip()
+        category = request.form.get("category", "General").strip() or "General"
+        payment_method = request.form.get("payment_method", "cash").strip() or "cash"
+        notes = request.form.get("notes", "").strip()
+        spent_raw = request.form.get("spent_at", "").strip()
+        spent_at = _parse_log_datetime(spent_raw) if spent_raw else ""
+        try:
+            amount = float(request.form.get("amount", "0") or 0)
+        except ValueError:
+            amount = -1
+        if not description or amount < 0 or spent_at is None:
+            flash("Enter a description, amount, and a valid date and time.", "error")
+            return redirect(url_for("expenditures"))
+        with get_db() as conn:
+            if spent_at:
+                conn.execute(
+                    """
+                    INSERT INTO expenditures (description, category, amount, payment_method, spent_at, notes, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (description, category, amount, payment_method, spent_at, notes, session["user_id"]),
+                )
+            else:
+                conn.execute(
+                    """
+                    INSERT INTO expenditures (description, category, amount, payment_method, notes, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    (description, category, amount, payment_method, notes, session["user_id"]),
+                )
+        flash("Expenditure recorded.", "success")
+        return redirect(url_for("expenditures"))
+
+    start, end, from_value, to_value, window_error = _resolve_window()
+    if window_error:
+        flash(window_error, "error")
+    with get_db() as conn:
+        clauses = []
+        params = []
+        if start:
+            clauses.append("e.spent_at >= ?")
+            params.append(start)
+        if end:
+            clauses.append("e.spent_at <= ?")
+            params.append(end)
+        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        rows = conn.execute(
+            f"""
+            SELECT e.*, u.username, u.full_name
+            FROM expenditures e
+            JOIN users u ON u.id = e.created_by
+            {where}
+            ORDER BY e.spent_at DESC, e.id DESC
+            """,
+            params,
+        ).fetchall()
+        revenue = fetch_revenue_between(conn, start or None, end or None)
+    total = sum(float(row["amount"]) for row in rows)
+    return render_template(
+        "expenditures.html",
+        expenditures=rows,
+        total=total,
+        revenue=revenue["revenue"],
+        net=revenue["revenue"] - total,
+        from_value=from_value,
+        to_value=to_value,
+        filtered=bool(start or end),
+    )
+
+
+@app.route("/expenditures/<int:expense_id>/delete", methods=["POST"])
+@login_required
+@admin_required
+def delete_expenditure(expense_id):
+    with get_db() as conn:
+        deleted = conn.execute("DELETE FROM expenditures WHERE id = ? RETURNING id", (expense_id,)).fetchone()
+    if not deleted:
+        flash("Expenditure not found.", "error")
+    else:
+        flash("Expenditure removed.", "success")
+    return redirect(url_for("expenditures"))
+
 
 def _parse_log_datetime(raw: str) -> str | None:
     value = raw.strip().replace("T", " ")
@@ -559,10 +734,16 @@ def _clear_sales_in_range(conn, date_from: str | None, date_to: str | None):
     clauses = []
     params = []
     if date_from:
-        clauses.append("date(created_at) >= ?")
+        if " " in date_from:
+            clauses.append("created_at >= ?")
+        else:
+            clauses.append("date(created_at) >= ?")
         params.append(date_from)
     if date_to:
-        clauses.append("date(created_at) <= ?")
+        if " " in date_to:
+            clauses.append("created_at <= ?")
+        else:
+            clauses.append("date(created_at) <= ?")
         params.append(date_to)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 

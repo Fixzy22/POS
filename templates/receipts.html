@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Receipts - {{ company_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold mb-2">Customer Receipts</h1>
+<h1 class="page-title text-2xl font-bold mb-2">{{ icon('receipt') }} Customer Receipts</h1>
 <p class="text-slate-400 text-sm mb-6">Create sales receipts for customers and print them instantly.</p>
 
 <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">

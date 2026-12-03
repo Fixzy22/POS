@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Login - {{ company_name }}{% endblock %}
 {% block content %}
-<div class="min-h-[80vh] flex items-center justify-center">
-  <div class="w-full max-w-md card p-8">
+<div class="login-wrap flex items-center justify-center">
+  <div class="w-full max-w-md card login-card p-8">
     <div class="text-center mb-8">
+      <div class="login-mark">{{ icon('register') }}</div>
       <h1 class="text-3xl font-bold text-amber-400">{{ company_name }}</h1>
       <p class="text-slate-400 mt-2">{{ company_tagline }}</p>
       <p class="text-xs text-slate-500 mt-1">Inventory & Sales Management</p>

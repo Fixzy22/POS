@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Dashboard - {{ company_name }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold mb-2">Dashboard</h1>
+<h1 class="page-title text-2xl font-bold mb-2">{{ icon('dashboard') }} Dashboard</h1>
 <p class="text-slate-400 text-sm mb-6">{{ company_tagline }}</p>
 
 <section class="mb-8">
   <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
     <h2 class="text-lg font-semibold">Revenue Summary</h2>
-    <a href="{{ url_for('sales_history') }}" class="text-sm text-amber-400 hover:underline">View sales &amp; filter by date →</a>
+    <a href="{{ url_for('sales_history') }}" class="text-sm text-amber-400 hover:underline">View revenue by date and time →</a>
   </div>
   <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
     <div class="stat-card border border-amber-500/20">
@@ -93,11 +94,12 @@
   </div>
 </div>
 
-<div class="mt-6 flex flex-wrap gap-3">
-  <a href="{{ url_for('admin_users') }}" class="btn-primary">Manage Staff Users</a>
-  <a href="{{ url_for('inventory') }}" class="btn-secondary">Manage Inventory</a>
-  <a href="{{ url_for('sales_history') }}" class="btn-secondary">Sales &amp; Reports</a>
-  <a href="{{ url_for('inventory_logs') }}" class="btn-secondary">Stock Logs</a>
+<div class="action-row mt-6 flex flex-wrap gap-3">
+  <a href="{{ url_for('admin_users') }}" class="btn-primary">{{ icon('users') }} Manage Staff Users</a>
+  <a href="{{ url_for('inventory') }}" class="btn-secondary">{{ icon('inventory') }} Manage Inventory</a>
+  <a href="{{ url_for('sales_history') }}" class="btn-secondary">{{ icon('sales') }} Sales &amp; Reports</a>
+  <a href="{{ url_for('expenditures') }}" class="btn-secondary">{{ icon('spend') }} Expenditures</a>
+  <a href="{{ url_for('inventory_logs') }}" class="btn-secondary">{{ icon('logs') }} Stock Logs</a>
 </div>
 
 <div class="mt-6 card p-4 text-sm">
