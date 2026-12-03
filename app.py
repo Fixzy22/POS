@@ -168,13 +168,7 @@ _db_initialized = False
 _db_init_lock = threading.Lock()
 
 def _safe_db_error(exc: Exception) -> str:
-    message = str(exc)
-    message = message.replace(os.environ.get("DATABASE_URL", "___none___"), "***")
-    for key in ("DATABASE_URL", "DATABASE_URL_DIRECT", "DATABASE_URL_UNPOOLED", "POSTGRES_URL", "POSTGRES_PRISMA_URL", "POSTGRES_URL_NON_POOLING"):
-        secret = os.environ.get(key, "")
-        if secret:
-            message = message.replace(secret, "***")
-    return f"Database startup failed ({type(exc).__name__}): {message[:400]}"
+    return f"Database startup failed ({type(exc).__name__}). Check the database connection on the host."
 
 @app.before_request
 def ensure_db():
