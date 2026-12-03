@@ -2,46 +2,77 @@
 {% from "_icons.html" import icon %}
 {% block title %}Dashboard - {{ company_name }}{% endblock %}
 {% block content %}
-<h1 class="page-title text-2xl font-bold mb-2">{{ icon('dashboard') }} Dashboard</h1>
-<p class="text-slate-400 text-sm mb-6">{{ company_tagline }}</p>
+<section class="home-hero">
+  <div class="home-hero-copy">
+    <p class="home-kicker">{{ today_label }} · Accra</p>
+    <h1>{{ greeting }}, {{ session.get('full_name') or session.get('username') }}</h1>
+    <p class="home-lead">{{ company_tagline }}. The counter is {{ 'open' if shop_open else 'quiet' }} — pick up a sale, the shelf, or the books.</p>
+    <span class="home-status {% if shop_open %}is-open{% endif %}">{{ 'Counter open' if shop_open else 'After hours' }}</span>
+  </div>
+  <img class="home-logo" src="{{ url_for('static', filename='logo.jfif') }}" alt="{{ company_name }}">
+</section>
 
-<div class="stat-card mb-6 max-w-xs">
-  <p class="stat-label">Active Products</p>
-  <p class="stat-value">{{ product_count }}</p>
-</div>
-
-<div class="card p-5 mb-8">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="font-semibold text-lg">Recent Sales</h2>
-      <a href="{{ url_for('sales_history') }}" class="text-sm text-amber-400">View all →</a>
-    </div>
+<section class="home-stats">
+  <article class="home-stat">
+    <p class="stat-label">Sales today</p>
+    <p class="stat-value">{{ sales_today }}</p>
+    <p class="home-stat-note">{% if sales_today %}receipts since midnight{% else %}Nothing rung up yet today{% endif %}</p>
+  </article>
+  <article class="home-stat">
+    <p class="stat-label">Spices on the shelf</p>
+    <p class="stat-value">{{ product_count }}</p>
+    <p class="home-stat-note">Active products ready to sell</p>
+  </article>
+  <article class="home-stat">
+    <p class="stat-label">Latest receipt</p>
     {% if recent_sales %}
-    <div class="space-y-2">
-      {% for s in recent_sales %}
-      <a href="{{ url_for('sale_detail', sale_id=s.id) }}" class="flex justify-between items-center py-2 border-b border-slate-800 last:border-0 hover:bg-slate-800/50 rounded px-2 -mx-2">
-        <div>
-          <p class="font-medium">{{ s.sale_number }}</p>
-          <p class="text-xs text-slate-500">
-            {{ s.created_at|localdt }} ·
-            {% if s.full_name %}{{ s.full_name }} ({{ s.username }}){% else %}{{ s.username }}{% endif %}
-          </p>
-        </div>
-        <span class="text-amber-400 font-semibold">{{ s.total_amount|money }}</span>
-      </a>
-      {% endfor %}
-    </div>
+    <p class="home-latest">{{ recent_sales[0].created_at|localdt }}</p>
+    <p class="home-stat-note">{% if recent_sales[0].full_name %}{{ recent_sales[0].full_name }}{% else %}{{ recent_sales[0].username }}{% endif %} · {{ recent_sales[0].total_amount|money }}</p>
     {% else %}
-    <p class="text-slate-500">No sales recorded yet.</p>
+    <p class="home-latest">—</p>
+    <p class="home-stat-note">No sales recorded yet</p>
     {% endif %}
-</div>
+  </article>
+</section>
 
-<div class="action-row flex flex-wrap gap-3">
-  <a href="{{ url_for('profit') }}" class="btn-primary">{{ icon('profit') }} Profit &amp; Revenue</a>
-  <a href="{{ url_for('notifications') }}" class="btn-secondary">{{ icon('bell') }} Notifications</a>
-  <a href="{{ url_for('admin_users') }}" class="btn-secondary">{{ icon('users') }} Manage Staff Users</a>
-  <a href="{{ url_for('inventory') }}" class="btn-secondary">{{ icon('inventory') }} Manage Inventory</a>
-  <a href="{{ url_for('sales_history') }}" class="btn-secondary">{{ icon('sales') }} Sales &amp; Reports</a>
-  <a href="{{ url_for('expenditures') }}" class="btn-secondary">{{ icon('spend') }} Expenditures</a>
-  <a href="{{ url_for('inventory_logs') }}" class="btn-secondary">{{ icon('logs') }} Stock Logs</a>
-</div>
+<section class="home-desk">
+  <h2>Open the counter</h2>
+  <div class="home-tiles">
+    <a class="home-tile tile-profit" href="{{ url_for('profit') }}">{{ icon('profit') }}<span><strong>Profit &amp; revenue</strong><small>Dates, growth, and downloads</small></span></a>
+    <a class="home-tile tile-bell" href="{{ url_for('notifications') }}">{{ icon('bell') }}<span><strong>Notifications</strong><small>Spices running low</small></span></a>
+    <a class="home-tile tile-stock" href="{{ url_for('inventory') }}">{{ icon('inventory') }}<span><strong>Stock</strong><small>Add, edit, and count packs</small></span></a>
+    <a class="home-tile tile-sales" href="{{ url_for('sales_history') }}">{{ icon('sales') }}<span><strong>Sales</strong><small>Receipts and payments</small></span></a>
+    <a class="home-tile tile-spend" href="{{ url_for('expenditures') }}">{{ icon('spend') }}<span><strong>Spending</strong><small>Record what the shop paid</small></span></a>
+    <a class="home-tile tile-users" href="{{ url_for('admin_users') }}">{{ icon('users') }}<span><strong>Staff</strong><small>Who can sell and manage</small></span></a>
+    <a class="home-tile tile-logs" href="{{ url_for('inventory_logs') }}">{{ icon('logs') }}<span><strong>Stock logs</strong><small>What moved in and out</small></span></a>
+  </div>
+</section>
+
+<section class="card home-sales">
+  <div class="home-sales-head">
+    <h2>Recent sales</h2>
+    <a href="{{ url_for('sales_history') }}">View all →</a>
+  </div>
+  {% if recent_sales %}
+  <div class="home-sale-list">
+    {% for s in recent_sales %}
+    <a class="home-sale" href="{{ url_for('sale_detail', sale_id=s.id) }}">
+      <span class="sale-avatar">{{ (s.full_name or s.username)[:1]|upper }}</span>
+      <span class="sale-copy">
+        <strong>{{ s.sale_number }}</strong>
+        <small>
+          {{ s.created_at|localdt }}
+          · {% if s.full_name %}{{ s.full_name }}{% else %}{{ s.username }}{% endif %}
+          {% if s.customer_name %} · {{ s.customer_name }}{% endif %}
+        </small>
+      </span>
+      <span class="sale-pay">{{ s.payment_method }}</span>
+      <span class="sale-amount">{{ s.total_amount|money }}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-slate-500">No sales recorded yet.</p>
+  {% endif %}
+</section>
 {% endblock %}

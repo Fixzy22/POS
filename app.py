@@ -229,10 +229,28 @@ def logout():
 @login_required
 @admin_required
 def dashboard():
+    now = datetime.now(BUSINESS_TZ)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    hour = now.hour
+    if hour < 12:
+        greeting = "Good morning"
+    elif hour < 17:
+        greeting = "Good afternoon"
+    else:
+        greeting = "Good evening"
     with get_db() as conn:
         product_count = conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1").fetchone()["c"]
+        sales_today = conn.execute("SELECT COUNT(*) AS c FROM sales WHERE created_at >= ?", (today_start,)).fetchone()["c"]
         recent_sales = conn.execute("SELECT s.*, u.username, u.full_name FROM sales s JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT 8").fetchall()
-    return render_template("dashboard.html", product_count=product_count, recent_sales=recent_sales)
+    return render_template(
+        "dashboard.html",
+        product_count=product_count,
+        sales_today=sales_today,
+        recent_sales=recent_sales,
+        greeting=greeting,
+        today_label=now.strftime("%A, %d %B %Y"),
+        shop_open=8 <= hour < 21,
+    )
 
 
 @app.route("/profit")
@@ -844,6 +862,17 @@ def inventory_logs():
     elif from_dt and to_dt and from_dt > to_dt:
         flash("The start date and time must be before the end.", "error")
 
+    def _optional_id(raw: str) -> int | None:
+        raw = (raw or "").strip()
+        if not raw:
+            return None
+        if not raw.isdigit():
+            return None
+        return int(raw)
+
+    selected_user = _optional_id(request.args.get("user", ""))
+    selected_product = _optional_id(request.args.get("product", ""))
+
     clauses = []
     params = []
     if from_dt:
@@ -852,11 +881,43 @@ def inventory_logs():
     if to_dt:
         clauses.append("l.created_at <= ?")
         params.append(to_dt)
+    if selected_user is not None:
+        clauses.append("l.created_by = ?")
+        params.append(selected_user)
+    if selected_product is not None:
+        clauses.append("l.product_id = ?")
+        params.append(selected_product)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
 
     with get_db() as conn:
+        log_users = conn.execute(
+            """
+            SELECT DISTINCT u.id, u.username, u.full_name
+            FROM users u
+            JOIN inventory_logs l ON l.created_by = u.id
+            ORDER BY u.full_name, u.username
+            """
+        ).fetchall()
+        log_products = conn.execute(
+            """
+            SELECT DISTINCT p.id, p.name, p.sku
+            FROM products p
+            JOIN inventory_logs l ON l.product_id = p.id
+            ORDER BY p.name
+            """
+        ).fetchall()
         logs = conn.execute(f"SELECT l.*, p.name AS product_name, p.sku, u.username, u.full_name FROM inventory_logs l JOIN products p ON p.id = l.product_id JOIN users u ON u.id = l.created_by {where} ORDER BY l.created_at DESC", params).fetchall()
-    return render_template("inventory_logs.html", logs=logs, from_value=from_raw.replace("T", " ")[:16], to_value=to_raw.replace("T", " ")[:16], filtered=bool(clauses))
+    return render_template(
+        "inventory_logs.html",
+        logs=logs,
+        log_users=log_users,
+        log_products=log_products,
+        selected_user=selected_user,
+        selected_product=selected_product,
+        from_value=from_raw.replace("T", " ")[:16],
+        to_value=to_raw.replace("T", " ")[:16],
+        filtered=bool(clauses),
+    )
 
 def _clear_sales_in_range(conn, date_from: str | None, date_to: str | None):
     clauses = []
