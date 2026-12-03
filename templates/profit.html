@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Profit & Revenue - {{ company_name }}{% endblock %}
+{% block content %}
+<h1 class="page-title text-2xl font-bold mb-2">{{ icon('profit') }} Profit &amp; Revenue</h1>
+<p class="text-slate-400 text-sm mb-6">Revenue for the shop, and how it compares with what was spent.</p>
+
+<section class="mb-8">
+  <div class="card p-5 mb-4">
+    <h2 class="font-semibold mb-3">Choose the dates</h2>
+    <p class="text-xs text-slate-500 mb-3">For example, from the 12th to the 30th. Revenue, spending, and the result use those days.</p>
+    <form method="GET" class="flex flex-col sm:flex-row flex-wrap gap-3 items-end">
+      <div class="w-full sm:w-auto">
+        <label class="label">From</label>
+        <input type="text" name="date_from" value="{{ date_from }}" class="input date-picker" placeholder="Start date">
+      </div>
+      <div class="w-full sm:w-auto">
+        <label class="label">To</label>
+        <input type="text" name="date_to" value="{{ date_to }}" class="input date-picker" placeholder="End date">
+      </div>
+      <button type="submit" class="btn-primary">Show revenue</button>
+      {% if filtered %}
+      <a href="{{ url_for('profit') }}" class="btn-secondary">Clear</a>
+      {% endif %}
+    </form>
+  </div>
+  {% if filtered and selected %}
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+    <div class="stat-card border border-amber-500/20">
+      <p class="stat-label">Revenue for these dates</p>
+      <p class="stat-value text-amber-400">{{ selected.revenue|money }}</p>
+      <p class="text-xs text-slate-500">{{ date_from or 'start' }} to {{ date_to or 'today' }} · {{ selected.transactions }} sale{% if selected.transactions != 1 %}s{% endif %}</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Expenditure</p>
+      <p class="stat-value">{{ expense_total|money }}</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Result</p>
+      <p class="stat-value">{{ (selected.revenue - expense_total)|money }}</p>
+    </div>
+  </div>
+  {% endif %}
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+    <h2 class="text-lg font-semibold">Revenue Summary</h2>
+    <a href="{{ url_for('sales_history') }}" class="text-sm text-amber-400 hover:underline">View revenue by date and time →</a>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="stat-card border border-amber-500/20">
+      <p class="stat-label">Today</p>
+      <p class="stat-value text-amber-400">{{ revenue.today.revenue|money }}</p>
+      <p class="text-xs text-slate-500">{{ revenue.today.transactions }} transaction{% if revenue.today.transactions != 1 %}s{% endif %}</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">This Week</p>
+      <p class="stat-value">{{ revenue.week.revenue|money }}</p>
+      <p class="text-xs text-slate-500">Since {{ revenue.week_start }} · {{ revenue.week.transactions }} sales</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">This Month</p>
+      <p class="stat-value">{{ revenue.month.revenue|money }}</p>
+      <p class="text-xs text-slate-500">Since {{ revenue.month_start }} · {{ revenue.month.transactions }} sales</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">All Time</p>
+      <p class="stat-value">{{ revenue.all_time.revenue|money }}</p>
+      <p class="text-xs text-slate-500">{{ revenue.all_time.transactions }} total sales</p>
+    </div>
+  </div>
+</section>
+
+<section class="mb-8">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+    <h2 class="text-lg font-semibold">Growth, revenue and loss</h2>
+    <div class="flex flex-wrap gap-2">
+      <a href="{{ url_for('export_report', fmt='xlsx', date_from=date_from, date_to=date_to) }}" class="btn-secondary">Download Excel</a>
+      <a href="{{ url_for('export_report', fmt='pdf', date_from=date_from, date_to=date_to) }}" class="btn-secondary">Download PDF</a>
+    </div>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+    <div class="stat-card">
+      <p class="stat-label">Latest month revenue</p>
+      <p class="stat-value">{% if latest_month %}{{ latest_month.revenue|money }}{% else %}{{ 0|money }}{% endif %}</p>
+      <p class="text-xs text-slate-500">{% if latest_month %}{{ latest_month.month }}{% else %}No sales yet{% endif %}</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Latest month spent</p>
+      <p class="stat-value">{% if latest_month %}{{ latest_month.expenditure|money }}{% else %}{{ 0|money }}{% endif %}</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">Latest result</p>
+      <p class="stat-value">{% if latest_month %}{{ latest_month.standing }}{% else %}Even{% endif %}</p>
+      <p class="text-xs text-slate-500">{% if latest_month %}Net {{ latest_month.net|money }}{% endif %}</p>
+    </div>
+    <div class="stat-card">
+      <p class="stat-label">{% if latest_month %}{{ latest_month.growth }}{% else %}Growth{% endif %}</p>
+      <p class="stat-value">{% if latest_month and latest_month.change is not none %}{{ latest_month.change }}%{% else %}—{% endif %}</p>
+      <p class="text-xs text-slate-500">{% if previous_month %}Against {{ previous_month.month }}{% else %}Needs two months{% endif %}</p>
+    </div>
+  </div>
+  <div class="card p-4 mb-4">
+    <div class="chart-box">
+      <canvas id="performanceChart"></canvas>
+    </div>
+  </div>
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr>
+            <th class="th">Month</th>
+            <th class="th text-right">Revenue</th>
+            <th class="th text-right">Spent</th>
+            <th class="th text-right">Net</th>
+            <th class="th">Result</th>
+            <th class="th">Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for month in months %}
+          <tr class="border-t border-slate-800">
+            <td class="td">{{ month.month }}</td>
+            <td class="td text-right">{{ month.revenue|money }}</td>
+            <td class="td text-right">{{ month.expenditure|money }}</td>
+            <td class="td text-right">{{ month.net|money }}</td>
+            <td class="td">{{ month.standing }}</td>
+            <td class="td">{% if month.change is not none %}{{ month.growth }} {{ month.change }}%{% else %}{{ month.growth }}{% endif %}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="td text-center text-slate-500 py-8">No revenue or expenditure recorded yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+  const months = {{ months|tojson|safe }};
+  const chart = document.getElementById("performanceChart");
+  if (chart && window.Chart) {
+    new Chart(chart, {
+      data: {
+        labels: months.map((month) => month.month),
+        datasets: [
+          { type: "bar", label: "Revenue", data: months.map((month) => month.revenue), backgroundColor: "#7c6bf2", borderRadius: 8 },
+          { type: "bar", label: "Expenditure", data: months.map((month) => month.expenditure), backgroundColor: "#f3a0c2", borderRadius: 8 },
+          { type: "line", label: "Net", data: months.map((month) => month.net), borderColor: "#3db8c4", backgroundColor: "#3db8c4", tension: 0.35 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: "bottom" } },
+        scales: { x: { ticks: { maxRotation: 0, autoSkip: true } } }
+      }
+    });
+  }
+</script>
+{% endblock %}

@@ -35,6 +35,8 @@
       <input type="text" name="to" value="{{ to_value }}" class="input datetime-picker" placeholder="End date and time">
     </div>
     <button type="submit" class="btn-primary">Apply Filter</button>
+    <a href="{{ url_for('export_report', fmt='xlsx', **request.args.to_dict()) }}" class="btn-secondary">Excel</a>
+    <a href="{{ url_for('export_report', fmt='pdf', **request.args.to_dict()) }}" class="btn-secondary">PDF</a>
     {% if filtered %}
     <a href="{{ url_for('expenditures') }}" class="btn-secondary">Clear Filter</a>
     {% endif %}

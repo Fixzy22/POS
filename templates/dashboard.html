@@ -5,70 +5,12 @@
 <h1 class="page-title text-2xl font-bold mb-2">{{ icon('dashboard') }} Dashboard</h1>
 <p class="text-slate-400 text-sm mb-6">{{ company_tagline }}</p>
 
-<section class="mb-8">
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-    <h2 class="text-lg font-semibold">Revenue Summary</h2>
-    <a href="{{ url_for('sales_history') }}" class="text-sm text-amber-400 hover:underline">View revenue by date and time →</a>
-  </div>
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="stat-card border border-amber-500/20">
-      <p class="stat-label">Today</p>
-      <p class="stat-value text-amber-400">{{ revenue.today.revenue|money }}</p>
-      <p class="text-xs text-slate-500">{{ revenue.today.transactions }} transaction{% if revenue.today.transactions != 1 %}s{% endif %}</p>
-    </div>
-    <div class="stat-card">
-      <p class="stat-label">This Week</p>
-      <p class="stat-value">{{ revenue.week.revenue|money }}</p>
-      <p class="text-xs text-slate-500">Since {{ revenue.week_start }} · {{ revenue.week.transactions }} sales</p>
-    </div>
-    <div class="stat-card">
-      <p class="stat-label">This Month</p>
-      <p class="stat-value">{{ revenue.month.revenue|money }}</p>
-      <p class="text-xs text-slate-500">Since {{ revenue.month_start }} · {{ revenue.month.transactions }} sales</p>
-    </div>
-    <div class="stat-card">
-      <p class="stat-label">All Time</p>
-      <p class="stat-value">{{ revenue.all_time.revenue|money }}</p>
-      <p class="text-xs text-slate-500">{{ revenue.all_time.transactions }} total sales</p>
-    </div>
-  </div>
-</section>
-
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-  <div class="stat-card">
-    <p class="stat-label">Active Products</p>
-    <p class="stat-value">{{ stats.total_products }}</p>
-  </div>
-  <div class="stat-card">
-    <p class="stat-label">Low Stock Items</p>
-    <p class="stat-value text-amber-400">{{ stats.low_stock }}</p>
-  </div>
+<div class="stat-card mb-6 max-w-xs">
+  <p class="stat-label">Active Products</p>
+  <p class="stat-value">{{ product_count }}</p>
 </div>
 
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-  <div class="card p-5">
-    <div class="flex justify-between items-center mb-4">
-      <h2 class="font-semibold text-lg">Low Stock Alerts</h2>
-      <a href="{{ url_for('inventory') }}" class="text-sm text-amber-400">Manage →</a>
-    </div>
-    {% if low_stock_products %}
-    <div class="space-y-2">
-      {% for p in low_stock_products %}
-      <div class="flex justify-between items-center py-2 border-b border-slate-800 last:border-0">
-        <div>
-          <p class="font-medium">{{ p.name }}</p>
-          <p class="text-xs text-slate-500">{{ p.sku }}</p>
-        </div>
-        <span class="badge-warning">{{ p.stock }} left</span>
-      </div>
-      {% endfor %}
-    </div>
-    {% else %}
-    <p class="text-slate-500">All products are well stocked.</p>
-    {% endif %}
-  </div>
-
-  <div class="card p-5">
+<div class="card p-5 mb-8">
     <div class="flex justify-between items-center mb-4">
       <h2 class="font-semibold text-lg">Recent Sales</h2>
       <a href="{{ url_for('sales_history') }}" class="text-sm text-amber-400">View all →</a>
@@ -91,19 +33,15 @@
     {% else %}
     <p class="text-slate-500">No sales recorded yet.</p>
     {% endif %}
-  </div>
 </div>
 
-<div class="action-row mt-6 flex flex-wrap gap-3">
-  <a href="{{ url_for('admin_users') }}" class="btn-primary">{{ icon('users') }} Manage Staff Users</a>
+<div class="action-row flex flex-wrap gap-3">
+  <a href="{{ url_for('profit') }}" class="btn-primary">{{ icon('profit') }} Profit &amp; Revenue</a>
+  <a href="{{ url_for('notifications') }}" class="btn-secondary">{{ icon('bell') }} Notifications</a>
+  <a href="{{ url_for('admin_users') }}" class="btn-secondary">{{ icon('users') }} Manage Staff Users</a>
   <a href="{{ url_for('inventory') }}" class="btn-secondary">{{ icon('inventory') }} Manage Inventory</a>
   <a href="{{ url_for('sales_history') }}" class="btn-secondary">{{ icon('sales') }} Sales &amp; Reports</a>
   <a href="{{ url_for('expenditures') }}" class="btn-secondary">{{ icon('spend') }} Expenditures</a>
   <a href="{{ url_for('inventory_logs') }}" class="btn-secondary">{{ icon('logs') }} Stock Logs</a>
-</div>
-
-<div class="mt-6 card p-4 text-sm">
-  <p class="font-semibold mb-1">Data storage</p>
-  <p class="text-emerald-400">Neon Postgres — inventory, users, and sales survive redeploys.</p>
 </div>
 {% endblock %}

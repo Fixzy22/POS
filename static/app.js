@@ -1,3 +1,11 @@
+function toggleMenu() {
+  document.body.classList.toggle("nav-open");
+}
+
+function closeMenu() {
+  document.body.classList.remove("nav-open");
+}
+
 function goBack() {
   const fallback = document.body.dataset.homeUrl || "/";
   if (window.history.length > 1) {

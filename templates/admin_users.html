@@ -67,6 +67,7 @@
             <td class="td font-mono">
               {{ u.username }}
               {% if u.id == session.user_id %}<span class="text-xs text-slate-500">(you)</span>{% endif %}
+              {% if system_admin_id and u.id == system_admin_id %}<span class="badge-admin">System</span>{% endif %}
             </td>
             <td class="td">{{ u.full_name or '—' }}</td>
             <td class="td">

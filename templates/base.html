@@ -6,67 +6,56 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}{{ company_name }}{% endblock %}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=3">
+  <link rel="icon" href="{{ url_for('static', filename='logo.jfif') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v=7">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
   <script>window.CURRENCY_SYMBOL = {{ currency_symbol|tojson }};</script>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col" data-home-url="{{ url_for('home') }}">
-  {% if session.get('user_id') %}
-  <nav class="pos-bar sticky top-0 z-50 no-print">
-    <div class="pos-bar-inner max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
-      <a href="{{ url_for('home') }}" class="text-lg font-bold pos-brand whitespace-nowrap">
-        {{ icon('register') }}
-        <span>{{ company_name }}</span>
-        <span class="hidden lg:inline text-xs font-normal pos-tagline">{{ company_tagline }}</span>
-      </a>
-      <div class="pos-links">
-        {% if session.get('role') == 'admin' %}
-        <a href="{{ url_for('dashboard') }}" class="nav-link{% if request.endpoint == 'dashboard' %} is-active{% endif %}">{{ icon('dashboard') }}<span>Dashboard</span></a>
-        <a href="{{ url_for('inventory') }}" class="nav-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Inventory</span></a>
-        <a href="{{ url_for('sales_history') }}" class="nav-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
-        <a href="{{ url_for('expenditures') }}" class="nav-link{% if request.endpoint == 'expenditures' %} is-active{% endif %}">{{ icon('spend') }}<span>Expenditures</span></a>
-        <a href="{{ url_for('inventory_logs') }}" class="nav-link{% if request.endpoint == 'inventory_logs' %} is-active{% endif %}">{{ icon('logs') }}<span>Stock Logs</span></a>
-        <a href="{{ url_for('admin_users') }}" class="nav-link{% if request.endpoint == 'admin_users' %} is-active{% endif %}">{{ icon('users') }}<span>Users</span></a>
-        {% else %}
-        <a href="{{ url_for('pos') }}" class="nav-link{% if request.endpoint == 'pos' %} is-active{% endif %}">{{ icon('pos') }}<span>Point of Sale</span></a>
-        <a href="{{ url_for('receipts') }}" class="nav-link{% if request.endpoint == 'receipts' %} is-active{% endif %}">{{ icon('receipt') }}<span>Receipts</span></a>
-        <a href="{{ url_for('sales_history') }}" class="nav-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>My Sales</span></a>
-        <a href="{{ url_for('inventory') }}" class="nav-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Inventory</span></a>
-        {% endif %}
+<body class="app-body bg-slate-950 text-slate-100 min-h-screen{% if request.endpoint == 'login' %} login-page{% endif %}" data-home-url="{{ url_for('home') }}">
+  <div class="app-shell">
+  {% if session.get('user_id') and request.endpoint != 'login' %}
+  <button type="button" class="nav-backdrop no-print" onclick="closeMenu()" aria-label="Close menu"></button>
+  <aside class="side-nav no-print" id="sideNav">
+    <a href="{{ url_for('home') }}" class="side-brand">
+      <span class="brand-mark brand-mark-logo"><img src="{{ url_for('static', filename='logo.jfif') }}" alt=""></span>
+      <span>{{ company_name }}</span>
+    </a>
+    <nav class="side-links" aria-label="Sections">
+      {% if session.get('role') == 'admin' %}
+      <a href="{{ url_for('dashboard') }}" class="side-link{% if request.endpoint == 'dashboard' %} is-active{% endif %}">{{ icon('dashboard') }}<span>Home</span></a>
+      <a href="{{ url_for('profit') }}" class="side-link{% if request.endpoint == 'profit' %} is-active{% endif %}">{{ icon('profit') }}<span>Profit</span></a>
+      <a href="{{ url_for('notifications') }}" class="side-link{% if request.endpoint == 'notifications' %} is-active{% endif %}">{{ icon('bell') }}<span>Alerts</span></a>
+      <a href="{{ url_for('inventory') }}" class="side-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Stock</span></a>
+      <a href="{{ url_for('sales_history') }}" class="side-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
+      <a href="{{ url_for('expenditures') }}" class="side-link{% if request.endpoint == 'expenditures' %} is-active{% endif %}">{{ icon('spend') }}<span>Spend</span></a>
+      <a href="{{ url_for('inventory_logs') }}" class="side-link{% if request.endpoint == 'inventory_logs' %} is-active{% endif %}">{{ icon('logs') }}<span>Logs</span></a>
+      <a href="{{ url_for('admin_users') }}" class="side-link{% if request.endpoint == 'admin_users' %} is-active{% endif %}">{{ icon('users') }}<span>Users</span></a>
+      {% else %}
+      <a href="{{ url_for('pos') }}" class="side-link{% if request.endpoint == 'pos' %} is-active{% endif %}">{{ icon('pos') }}<span>Sell</span></a>
+      <a href="{{ url_for('receipts') }}" class="side-link{% if request.endpoint in ['receipts', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('receipt') }}<span>Receipts</span></a>
+      <a href="{{ url_for('inventory') }}" class="side-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Stock</span></a>
+      {% endif %}
+    </nav>
+    <div class="side-user">
+      <div>
+        <p class="side-user-name">{% if session.get('full_name') %}{{ session.full_name }}{% else %}{{ session.get('username') }}{% endif %}</p>
+        {% if session.get('role') == 'admin' %}<span class="badge-admin">Admin</span>{% else %}<span class="badge-staff">Staff</span>{% endif %}
       </div>
-      <div class="flex items-center gap-3 text-sm shrink-0">
-        <span class="pos-user">
-          <span class="pos-user-name">{% if session.get('full_name') %}{{ session.full_name }}{% else %}{{ session.get('username') }}{% endif %}</span>
-          {% if session.get('role') == 'admin' %}<span class="badge-admin">Admin</span>{% else %}<span class="badge-staff">Staff</span>{% endif %}
-        </span>
-        <a href="{{ url_for('logout') }}" class="nav-link logout-link">{{ icon('logout') }}<span class="logout-label">Logout</span></a>
-      </div>
+      <a href="{{ url_for('logout') }}" class="side-logout">{{ icon('logout') }}<span>Logout</span></a>
     </div>
-  </nav>
-  <nav class="pos-dock no-print" aria-label="Sections">
-    {% if session.get('role') == 'admin' %}
-    <a href="{{ url_for('dashboard') }}" class="dock-link{% if request.endpoint == 'dashboard' %} is-active{% endif %}">{{ icon('dashboard') }}<span>Home</span></a>
-    <a href="{{ url_for('inventory') }}" class="dock-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Stock</span></a>
-    <a href="{{ url_for('sales_history') }}" class="dock-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
-    <a href="{{ url_for('expenditures') }}" class="dock-link{% if request.endpoint == 'expenditures' %} is-active{% endif %}">{{ icon('spend') }}<span>Spend</span></a>
-    <a href="{{ url_for('inventory_logs') }}" class="dock-link{% if request.endpoint == 'inventory_logs' %} is-active{% endif %}">{{ icon('logs') }}<span>Logs</span></a>
-    <a href="{{ url_for('admin_users') }}" class="dock-link{% if request.endpoint == 'admin_users' %} is-active{% endif %}">{{ icon('users') }}<span>Users</span></a>
-    {% else %}
-    <a href="{{ url_for('pos') }}" class="dock-link{% if request.endpoint == 'pos' %} is-active{% endif %}">{{ icon('pos') }}<span>Sell</span></a>
-    <a href="{{ url_for('receipts') }}" class="dock-link{% if request.endpoint == 'receipts' %} is-active{% endif %}">{{ icon('receipt') }}<span>Receipts</span></a>
-    <a href="{{ url_for('sales_history') }}" class="dock-link{% if request.endpoint in ['sales_history', 'sale_detail', 'sale_receipt'] %} is-active{% endif %}">{{ icon('sales') }}<span>Sales</span></a>
-    <a href="{{ url_for('inventory') }}" class="dock-link{% if request.endpoint == 'inventory' %} is-active{% endif %}">{{ icon('inventory') }}<span>Stock</span></a>
-    {% endif %}
-  </nav>
+  </aside>
+  {% endif %}
+  <div class="app-main">
+  {% if session.get('user_id') and request.endpoint != 'login' %}
+  <header class="app-top no-print">
+    <button type="button" class="menu-btn" onclick="toggleMenu()" aria-label="Open menu">{{ icon('menu') }}</button>
+    <button type="button" onclick="goBack()" class="back-button">{{ icon('back') }}<span>Back</span></button>
+  </header>
   {% endif %}
 
-  <main class="flex-1 max-w-7xl mx-auto px-4 py-6 w-full">
-    {% if session.get('user_id') and request.endpoint != 'login' %}
-    <div class="mb-4 no-print">
-      <button type="button" onclick="goBack()" class="back-button">{{ icon('back') }}<span>Back</span></button>
-    </div>
-    {% endif %}
+  <main class="flex-1 w-full">
 
+    {% if request.endpoint != 'login' %}
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         <div class="mb-4 space-y-2 no-print">
@@ -76,6 +65,7 @@
         </div>
       {% endif %}
     {% endwith %}
+    {% endif %}
 
     {% block content %}{% endblock %}
   </main>
@@ -84,6 +74,8 @@
     <p>&copy; {{ current_year }} {{ company_name }}. All rights reserved.</p>
     <p>Powered by <span class="footer-brand">FelTech</span> — For more info contact FelTech on <a href="tel:+233596277004" class="footer-contact">+233596277004</a></p>
   </footer>
+  </div>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>

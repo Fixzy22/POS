@@ -1,4 +1,5 @@
-﻿import json
+﻿import io
+import json
 import os
 import secrets
 import threading
@@ -13,7 +14,7 @@ except ImportError:
     pass
 
 from flask import (
-    Flask, flash, jsonify, redirect, render_template, request, session, url_for,
+    Flask, abort, flash, jsonify, redirect, render_template, request, send_file, session, url_for,
 )
 
 from config import (
@@ -25,7 +26,8 @@ from db import (
     update_user_details, update_user_password, update_user_username,
     username_taken, verify_user, verify_user_password,
 )
-from reports import BUSINESS_TZ, fetch_dashboard_revenue, fetch_revenue_between
+from exports import build_pdf, build_workbook
+from reports import BUSINESS_TZ, fetch_dashboard_revenue, fetch_monthly_performance, fetch_revenue_between
 from units import (
     apply_stock_adjustment, compute_total_stock, deduct_stock, has_any_stock,
     singles_per_unit, stock_count, stock_in_units, to_singles, total_stock_singles,
@@ -33,6 +35,12 @@ from units import (
 )
 
 VALID_USER_ROLES = ("admin", "user")
+
+def _is_system_admin_username(username: str | None) -> bool:
+    return (username or "").strip().lower() == ADMIN_USERNAME.lower()
+
+def _viewer_is_system_admin() -> bool:
+    return _is_system_admin_username(session.get("username"))
 
 def _normalize_role(role: str) -> str | None:
     role = (role or "").strip().lower()
@@ -214,15 +222,126 @@ def logout():
 @admin_required
 def dashboard():
     with get_db() as conn:
-        revenue = fetch_dashboard_revenue(conn)
-        stats = {
-            "total_products": conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1").fetchone()["c"],
-            "low_stock": conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1 AND stock <= low_stock_threshold").fetchone()["c"],
-            "total_stock_value": conn.execute("SELECT COALESCE(SUM(stock * price), 0) AS v FROM products WHERE is_active = 1").fetchone()["v"],
-        }
-        low_stock_products = conn.execute("SELECT * FROM products WHERE is_active = 1 AND stock <= low_stock_threshold ORDER BY stock ASC LIMIT 10").fetchall()
+        product_count = conn.execute("SELECT COUNT(*) AS c FROM products WHERE is_active = 1").fetchone()["c"]
         recent_sales = conn.execute("SELECT s.*, u.username, u.full_name FROM sales s JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT 8").fetchall()
-    return render_template("dashboard.html", stats=stats, revenue=revenue, low_stock_products=low_stock_products, recent_sales=recent_sales)
+    return render_template("dashboard.html", product_count=product_count, recent_sales=recent_sales)
+
+
+@app.route("/profit")
+@login_required
+@admin_required
+def profit():
+    start, end, from_value, to_value, window_error = _resolve_window()
+    if window_error:
+        flash(window_error, "error")
+    with get_db() as conn:
+        revenue = fetch_dashboard_revenue(conn)
+        months = fetch_monthly_performance(conn, start or None, end or None)
+        selected = fetch_revenue_between(conn, start or None, end or None) if (start or end) else None
+        expense_total = 0.0
+        if start or end:
+            clauses, params = [], []
+            if start:
+                clauses.append("spent_at >= ?")
+                params.append(start)
+            if end:
+                clauses.append("spent_at <= ?")
+                params.append(end)
+            expense_total = float(conn.execute(
+                f"SELECT COALESCE(SUM(amount), 0) AS total FROM expenditures WHERE {' AND '.join(clauses)}",
+                params,
+            ).fetchone()["total"])
+    latest = months[-1] if months else None
+    previous = months[-2] if len(months) > 1 else None
+    return render_template(
+        "profit.html",
+        revenue=revenue,
+        months=months,
+        latest_month=latest,
+        previous_month=previous,
+        selected=selected,
+        expense_total=expense_total,
+        date_from=start[:10] if start else "",
+        date_to=end[:10] if end else "",
+        filtered=bool(start or end),
+    )
+
+
+@app.route("/notifications")
+@login_required
+@admin_required
+def notifications():
+    with get_db() as conn:
+        low_stock_products = conn.execute(
+            "SELECT * FROM products WHERE is_active = 1 AND stock <= low_stock_threshold ORDER BY stock ASC, name"
+        ).fetchall()
+    return render_template("notifications.html", low_stock_products=low_stock_products)
+
+
+def _report_rows(conn, start, end):
+    sales_clauses, sales_params = [], []
+    expense_clauses, expense_params = [], []
+    if start:
+        sales_clauses.append("s.created_at >= ?")
+        sales_params.append(start)
+        expense_clauses.append("e.spent_at >= ?")
+        expense_params.append(start)
+    if end:
+        sales_clauses.append("s.created_at <= ?")
+        sales_params.append(end)
+        expense_clauses.append("e.spent_at <= ?")
+        expense_params.append(end)
+    sales_where = f"WHERE {' AND '.join(sales_clauses)}" if sales_clauses else ""
+    expense_where = f"WHERE {' AND '.join(expense_clauses)}" if expense_clauses else ""
+    sales = conn.execute(
+        f"""
+        SELECT s.sale_number, s.created_at, s.customer_name, s.payment_method, s.total_amount,
+               u.username, u.full_name
+        FROM sales s
+        JOIN users u ON u.id = s.created_by
+        {sales_where}
+        ORDER BY s.created_at
+        """,
+        sales_params,
+    ).fetchall()
+    expenses = conn.execute(
+        f"""
+        SELECT e.spent_at, e.description, e.category, e.payment_method, e.amount,
+               u.username, u.full_name
+        FROM expenditures e
+        JOIN users u ON u.id = e.created_by
+        {expense_where}
+        ORDER BY e.spent_at
+        """,
+        expense_params,
+    ).fetchall()
+    return sales, expenses
+
+
+@app.route("/reports/export.<fmt>")
+@login_required
+@admin_required
+def export_report(fmt):
+    if fmt not in ("xlsx", "pdf"):
+        abort(404)
+    start, end, from_value, to_value, window_error = _resolve_window()
+    if window_error:
+        flash(window_error, "error")
+        return redirect(url_for("dashboard"))
+    period = f"{from_value or 'the start'} to {to_value or 'now'}" if (start or end) else "All recorded months"
+    with get_db() as conn:
+        months = fetch_monthly_performance(conn, start or None, end or None)
+        payments = fetch_revenue_between(conn, start or None, end or None)["payments"]
+        sales, expenses = _report_rows(conn, start or None, end or None)
+    if fmt == "xlsx":
+        payload = build_workbook(COMPANY_NAME, period, months, payments, sales, expenses)
+        mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        filename = "yoky-revenue-report.xlsx"
+    else:
+        payload = build_pdf(COMPANY_NAME, period, months, payments)
+        mime = "application/pdf"
+        filename = "yoky-revenue-report.pdf"
+    return send_file(io.BytesIO(payload), as_attachment=True, download_name=filename, mimetype=mime)
 
 @app.route("/inventory")
 @login_required
@@ -486,6 +605,7 @@ def _resolve_window():
 
 @app.route("/sales")
 @login_required
+@admin_required
 def sales_history():
     start, end, from_value, to_value, window_error = _resolve_window()
     if window_error:
@@ -575,10 +695,10 @@ def sale_detail(sale_id):
         sale = conn.execute("SELECT s.*, u.username, u.full_name FROM sales s JOIN users u ON u.id = s.created_by WHERE s.id = ?", (sale_id,)).fetchone()
         if not sale:
             flash("Sale not found.", "error")
-            return redirect(url_for("sales_history"))
+            return redirect(url_for("receipts") if session.get("role") == "user" else url_for("sales_history"))
         if session.get("role") == "user" and sale["created_by"] != session["user_id"]:
             flash("You can only view your own sales.", "error")
-            return redirect(url_for("sales_history"))
+            return redirect(url_for("receipts"))
         items = conn.execute("SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id", (sale_id,)).fetchall()
     return render_template("sale_detail.html", sale=sale, items=items, is_admin=session.get("role") == "admin")
 
@@ -841,7 +961,18 @@ def admin_delete_sale(sale_id):
 @admin_required
 def admin_users():
     users = list_users()
-    return render_template("admin_users.html", users=users, current_username=session.get("username", ""))
+    viewer_is_system_admin = _viewer_is_system_admin()
+    if not viewer_is_system_admin:
+        users = [user for user in users if not _is_system_admin_username(user["username"])]
+    system_admin_id = None
+    if viewer_is_system_admin:
+        system_admin_id = next((user["id"] for user in users if _is_system_admin_username(user["username"])), None)
+    return render_template(
+        "admin_users.html",
+        users=users,
+        current_username=session.get("username", ""),
+        system_admin_id=system_admin_id,
+    )
 
 @app.route("/admin/change-username", methods=["POST"])
 @login_required
@@ -855,6 +986,12 @@ def admin_change_username():
         return redirect(url_for("admin_users"))
     if current_username != session.get("username"):
         flash("Current username does not match your account.", "error")
+        return redirect(url_for("admin_users"))
+    if _viewer_is_system_admin():
+        flash("The system admin username cannot be changed.", "error")
+        return redirect(url_for("admin_users"))
+    if _is_system_admin_username(new_username):
+        flash("That username is reserved.", "error")
         return redirect(url_for("admin_users"))
     if new_username.lower() == current_username.lower():
         flash("New username must be different from your current username.", "error")
@@ -915,6 +1052,9 @@ def admin_add_user():
     if password != confirm:
         flash("Passwords do not match.", "error")
         return redirect(url_for("admin_users"))
+    if _is_system_admin_username(username):
+        flash("That username is reserved.", "error")
+        return redirect(url_for("admin_users"))
     if username_taken(username):
         flash("That username is already taken.", "error")
         return redirect(url_for("admin_users"))
@@ -945,6 +1085,13 @@ def admin_edit_user(user_id):
         user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if not user:
             flash("User not found.", "error")
+            return redirect(url_for("admin_users"))
+
+        if _is_system_admin_username(user["username"]) and not _viewer_is_system_admin():
+            flash("That account cannot be changed.", "error")
+            return redirect(url_for("admin_users"))
+        if _is_system_admin_username(user["username"]) and (role != "admin" or not is_active):
+            flash("The system admin account must stay an active admin.", "error")
             return redirect(url_for("admin_users"))
 
         if user_id == session["user_id"] and not is_active:
@@ -994,6 +1141,10 @@ def admin_delete_user(user_id):
         user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         if not user:
             flash("User not found.", "error")
+            return redirect(url_for("admin_users"))
+
+        if _is_system_admin_username(user["username"]):
+            flash("The system admin account cannot be removed.", "error")
             return redirect(url_for("admin_users"))
 
         if user["role"] == "admin" and count_active_admins(exclude_user_id=user_id) == 0:

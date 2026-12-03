@@ -1,27 +1,61 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
 {% block title %}Login - {{ company_name }}{% endblock %}
 {% block content %}
-<div class="login-wrap flex items-center justify-center">
-  <div class="w-full max-w-md card login-card p-8">
-    <div class="text-center mb-8">
-      <div class="login-mark">{{ icon('register') }}</div>
-      <h1 class="text-3xl font-bold text-amber-400">{{ company_name }}</h1>
-      <p class="text-slate-400 mt-2">{{ company_tagline }}</p>
-      <p class="text-xs text-slate-500 mt-1">Inventory & Sales Management</p>
+<div class="signin-stage">
+  <section class="signin-brand" aria-hidden="false">
+    <div class="signin-dots"></div>
+    <span class="spice-orb orb-a"></span>
+    <span class="spice-orb orb-b"></span>
+    <span class="spice-orb orb-c"></span>
+    <div class="signin-brand-copy">
+      <p class="signin-kicker">Food spices · Ghana</p>
+      <div class="signin-logo-ring">
+        <img src="{{ url_for('static', filename='logo.jfif') }}" alt="{{ company_name }} logo">
+      </div>
+      <h1>{{ company_name }}</h1>
+      <p class="signin-tag">{{ company_address }}</p>
     </div>
-    <form method="POST" class="space-y-4">
-      <div>
-        <label class="label">Username</label>
-        <input type="text" name="username" required class="input" placeholder="Username" autofocus>
-      </div>
-      <div>
-        <label class="label">Password</label>
-        <input type="password" name="password" required class="input" placeholder="••••••••">
-      </div>
-      <button type="submit" class="btn-primary w-full">Sign In</button>
+    <p class="signin-brands">Fresh flavor · Aroma · Est. 2023</p>
+  </section>
+
+  <section class="signin-panel">
+    <form method="POST" class="signin-card">
+      <img class="signin-card-logo" src="{{ url_for('static', filename='logo.jfif') }}" alt="">
+      <h2>Sign in to POS</h2>
+      <p class="signin-sub">{{ company_tagline }} · sales, stock, and reports</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <p class="signin-alert signin-alert-{{ category }}">{{ message }}</p>
+        {% endfor %}
+      {% endwith %}
+
+      <label class="signin-field">
+        <span>Username</span>
+        <input type="text" name="username" required class="input" placeholder="Username" autofocus value="{{ request.form.get('username', '') }}">
+      </label>
+      <label class="signin-field">
+        <span>Password</span>
+        <span class="signin-password">
+          <input id="signin-password" type="password" name="password" required class="input" placeholder="Password">
+          <button type="button" class="signin-eye" onclick="toggleSigninPassword(this)" aria-label="Show password">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          </button>
+        </span>
+      </label>
+      <button type="submit" class="signin-submit">Sign in</button>
+      <p class="signin-foot">{{ company_name }}</p>
     </form>
-    
-  </div>
+  </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+function toggleSigninPassword(button) {
+  var input = document.getElementById("signin-password");
+  var show = input.type === "password";
+  input.type = show ? "text" : "password";
+  button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+}
+</script>
 {% endblock %}

@@ -107,6 +107,10 @@
       </select>
     </div>
     <button type="submit" class="btn-primary">Apply Filter</button>
+    {% if is_admin %}
+    <a href="{{ url_for('export_report', fmt='xlsx', **request.args.to_dict()) }}" class="btn-secondary">Excel</a>
+    <a href="{{ url_for('export_report', fmt='pdf', **request.args.to_dict()) }}" class="btn-secondary">PDF</a>
+    {% endif %}
     {% if filtered %}
     <a href="{{ url_for('sales_history') }}" class="btn-secondary">Clear Filter</a>
     {% endif %}

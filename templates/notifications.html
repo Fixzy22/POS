@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Notifications - {{ company_name }}{% endblock %}
+{% block content %}
+<h1 class="page-title text-2xl font-bold mb-2">{{ icon('bell') }} Notifications</h1>
+<p class="text-slate-400 text-sm mb-6">Low stock alerts for products that need to be restocked.</p>
+
+<div class="card p-5">
+  <div class="flex justify-between items-center mb-4">
+    <h2 class="font-semibold text-lg">Low Stock Alerts</h2>
+    <a href="{{ url_for('inventory') }}" class="text-sm text-amber-400">Manage stock →</a>
+  </div>
+  {% if low_stock_products %}
+  <p class="text-sm text-slate-500 mb-3">{{ low_stock_products|length }} product{% if low_stock_products|length != 1 %}s{% endif %} at or below the alert level.</p>
+  <div class="space-y-2">
+    {% for p in low_stock_products %}
+    <div class="flex justify-between items-center gap-3 py-2 border-b border-slate-800 last:border-0">
+      <div class="min-w-0">
+        <p class="font-medium">{{ p.name }}</p>
+        <p class="text-xs text-slate-500">{{ p.sku }} · alert at {{ p.low_stock_threshold }}</p>
+      </div>
+      <span class="badge-warning whitespace-nowrap">{{ p.stock }} left</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="text-slate-500">All products are well stocked.</p>
+  {% endif %}
+</div>
+{% endblock %}
